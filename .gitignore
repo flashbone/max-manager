@@ -1,0 +1,8 @@
+/settings/
+/snapshots/
+/dashboard-data.js
+/max-*.json
+/.env
+/.env.*
+/data/
+!/.env.example

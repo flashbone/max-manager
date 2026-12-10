@@ -1,0 +1,33 @@
+services:
+  max-manager:
+    container_name: max-manager
+    image: node:24-alpine
+    working_dir: /app
+    command: ["node", "server.mjs"]
+    environment:
+      HOST: 0.0.0.0
+      DASHBOARD_LAN_HOST: "${MAX_MANAGER_LAN_IP:-192.0.2.158}:8080"
+      DASHBOARD_LAN_PREFIX: "${MAX_MANAGER_LAN_PREFIX:-192.0.2.}"
+    ports:
+      - "${MAX_MANAGER_LAN_IP:-192.0.2.158}:8080:8080"
+    volumes:
+      - ./server.mjs:/app/server.mjs:ro
+      - ./dashboard.html:/app/dashboard.html:ro
+      - "${MAX_MANAGER_DATA_DIR:-./data}/max-inventory.json:/app/max-inventory.json:ro"
+      - "${MAX_MANAGER_DATA_DIR:-./data}/max-schedules.json:/app/max-schedules.json:ro"
+      - "${MAX_MANAGER_DATA_DIR:-./data}/snapshots:/app/snapshots:ro"
+      - ./set-room-temperature.mjs:/app/set-room-temperature.mjs:ro
+      - ./decode-status.mjs:/app/decode-status.mjs:ro
+
+
+      - "${MAX_MANAGER_DATA_DIR:-./data}/settings:/app/settings"
+      - ./cube-metadata.mjs:/app/cube-metadata.mjs:ro
+      - ./write-configuration.mjs:/app/write-configuration.mjs:ro
+      - ./decode-configuration.mjs:/app/decode-configuration.mjs:ro
+      - ./week-program.mjs:/app/week-program.mjs:ro
+      - ./write-week-program.mjs:/app/write-week-program.mjs:ro
+      - ./cube-backup.mjs:/app/cube-backup.mjs:ro
+      - ./cube-clock.mjs:/app/cube-clock.mjs:ro
+      - ./device-enrollment.mjs:/app/device-enrollment.mjs:ro
+
+

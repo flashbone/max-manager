@@ -1,0 +1,2613 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MAX! Manager</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%2032%2032%22%3E%3Crect%20width%3D%2232%22%20height%3D%2232%22%20rx%3D%228%22%20fill%3D%22%2317483c%22%2F%3E%3Cpath%20d%3D%22M13%2017V8a3%203%200%200%201%206%200v9a5.5%205.5%200%201%201-6%200Z%22%20fill%3D%22none%22%20stroke%3D%22%23fff%22%20stroke-width%3D%222%22%20stroke-linejoin%3D%22round%22%2F%3E%3Cpath%20d%3D%22M16%2012v10%22%20stroke%3D%22%23b9f5b0%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%2F%3E%3Ccircle%20cx%3D%2216%22%20cy%3D%2222%22%20r%3D%222.4%22%20fill%3D%22%23b9f5b0%22%2F%3E%3Cpath%20d%3D%22M22%209h3m-3%204h2%22%20stroke%3D%22%23fff%22%20stroke-width%3D%221.5%22%20stroke-linecap%3D%22round%22%2F%3E%3C%2Fsvg%3E">
+<style>
+  :root {
+    color-scheme: light; font: 16px system-ui, sans-serif; color: var(--ink); background: var(--page);
+    --page: #edf2ef; --ink: #182a2b; --muted: #405a53;
+    --surface: #f8fbf9; --tint: #dcebe3; --soft: #edf5f0;
+    --line: #c7d7cf; --accent: #17483c; --control-border: #648675;
+  }
+  :root[data-color-theme="blue"] {
+    --page: #e8f0f8; --ink: #1b2b3b; --muted: #40576d;
+    --surface: #f7fbff; --tint: #dbeaf8; --soft: #ebf4fc;
+    --line: #bed4e8; --accent: #204d74; --control-border: #637f9b;
+  }
+  :root[data-color-theme="sand"] {
+    --page: #f6efe1; --ink: #352a1c; --muted: #60523d;
+    --surface: #fffcf6; --tint: #f4e7cd; --soft: #f9f2e3;
+    --line: #decba5; --accent: #634823; --control-border: #927850;
+  }
+  :root[data-color-theme="lavender"] {
+    --page: #efebf7; --ink: #2e2539; --muted: #584a68;
+    --surface: #fcfaff; --tint: #eae2f7; --soft: #f4effb;
+    --line: #d5c7e9; --accent: #563776; --control-border: #847196;
+  }
+  :root[data-color-theme="graphite"] {
+    --page: #e9edf1; --ink: #242d35; --muted: #495966;
+    --surface: #fafbfc; --tint: #e2e7ec; --soft: #eff2f5;
+    --line: #c8d1da; --accent: #344756; --control-border: #6b7b89;
+  }
+  :where(a, summary) { color: var(--accent); }
+  :where(a, button, summary, select, input):focus-visible {
+    outline: 2px solid var(--accent); outline-offset: 2px;
+  }
+  :where(button, select, input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
+    border: 1px solid var(--control-border); border-radius: .35rem; background: var(--surface);
+    color: var(--accent); font: inherit;
+  }
+  :where(button) { padding: .3rem .6rem; cursor: pointer; }
+  :where(button, select):hover:not(:disabled) { background: var(--tint); }
+  :where(button, select, input):disabled {
+    color: var(--muted); background: var(--soft); border-color: var(--line); cursor: default;
+  }
+  input { accent-color: var(--accent); }
+  body { margin: 0 auto; max-width: 70rem; padding: clamp(1rem, 5vw, 4rem); }
+  header { border-bottom: 1px solid var(--control-border); margin-bottom: 1.5rem; }
+  h1 { font-size: clamp(2rem, 6vw, 3.5rem); margin: 0; letter-spacing: -.04em; }
+  #status, #comparison { color: var(--muted); }
+  label { font-weight: 650; }
+  select { font: inherit; margin: .3rem 1rem .3rem .5rem; padding: .4rem; }
+  article { background: var(--surface); border-radius: .7rem; padding: 1rem; margin: 0 0 .8rem; }
+  #dashboard-tabs { margin: 0 0 1rem; }
+  #dashboard-tabs a { display: inline-block; padding: .45rem .7rem; border-radius: .5rem; color: var(--accent); background: var(--surface); }
+  #dashboard-tabs a[aria-current="page"] { background: var(--tint); font-weight: 650; }
+  #cube-backups .backup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  #cube-backups select { max-width: 100%; }
+  #cube-backups button { font: inherit; }
+  .backup-action-help { margin-top: .65rem; }
+  .backup-action-help dl { grid-template-columns: minmax(0, 1fr); margin: .55rem 0 0; gap: .25rem; }
+  .backup-action-help dd + dt { margin-top: .4rem; }
+  h3, h4 { margin: 0 0 .3rem; overflow-wrap: anywhere; }
+  article p { margin: 0 0 .5rem; color: var(--muted); }
+  summary { cursor: pointer; color: var(--accent); font-weight: 650; }
+  dl { display: grid; grid-template-columns: minmax(6rem, auto) 1fr; gap: .2rem 1rem; }
+  dt { font-weight: 650; }
+  dd { margin: 0; font-variant-numeric: tabular-nums; }
+  #rename-cube, #arrange-rooms, #create-room, .room-picker button { font: inherit; cursor: pointer; }
+  .room-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr)); gap: 1rem; align-items: start; }
+  .room-card { min-width: 0; border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; background: var(--surface); }
+  .room-head { margin: 0; padding: 1rem 1.15rem; background: var(--tint); }
+  .room-card :is(h3, summary) { color: var(--accent); }
+  .room-titlebar { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: .55rem; margin-bottom: .8rem; }
+  .room-head h3 { font-size: 1.4rem; margin: 0; }
+  .room-manage { max-width: 100%; }
+  .room-manage summary { padding: .3rem 0; }
+  .room-manage button { font: inherit; margin: .2rem .35rem .2rem 0; }
+  .room-manage .room-delete { color: #8d302b; }
+  .room-manage p:empty { display: none; }
+  .room-metrics, .room-controls, .room-health { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  .room-metrics > div { min-width: 0; }
+  .room-controls > span, .room-controls > button, .room-health > span {
+    display: inline-flex; align-items: center; box-sizing: border-box;
+    min-height: 36px; padding: .35rem .6rem; border: 1px solid transparent;
+    border-radius: .45rem; background: var(--surface); font: inherit; line-height: 1.25;
+  }
+  .room-metrics .open, .room-metrics .metric-error { background: #ffe8d2; color: #773700; }
+  .room-metrics .closed, .battery-status[data-state="ok"] { background: var(--tint); color: var(--accent); }
+  .room-metrics .battery-status[data-state="low"], .battery-status[data-state="low"] { background: #ffe8d2; color: #773700; }
+  .room-metrics .battery-status[data-state="unknown"], .battery-status[data-state="unknown"] { background: var(--soft); color: var(--muted); }
+  .room-metrics [hidden] { display: none; }
+  .room-temperature { display: inline-flex; gap: .35rem; align-items: baseline; }
+  .room-temperature-label { color: var(--accent); }
+  .room-temperature .metric-ist { color: var(--accent); font-weight: 650; font-variant-numeric: tabular-nums; }
+  .room-section-group > summary { display: none; }
+  [data-room-design="focus"] .room-head { background: var(--surface); }
+  [data-room-design="focus"] .room-metrics { display: grid; }
+  [data-room-design="focus"] .room-controls { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  [data-room-design="focus"] .room-temperature { grid-column: 1 / -1; display: flex; flex-direction: column-reverse;
+    align-items: center; gap: .2rem; background: var(--tint); padding: 1rem .5rem; border-radius: .8rem; }
+  [data-room-design="focus"] .room-temperature .metric-ist { font-size: clamp(1.9rem, 6vw, 2.45rem); line-height: 1.15; }
+  [data-room-design="focus"] .room-controls > :is(button, span) { justify-content: center; text-align: center; }
+  [data-room-design="focus"] .room-section-group > summary { display: list-item; padding: .75rem 1rem; }
+  [data-room-design="monitor"] .room-metrics { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: stretch; }
+  [data-room-design="monitor"] .room-controls, [data-room-design="monitor"] .room-health { display: flex; flex-direction: column; align-items: stretch; }
+  [data-room-design="monitor"] .room-health { padding: .45rem; border-radius: .7rem; background: var(--soft); }
+  @media (max-width: 400px) {
+    [data-room-design="monitor"] .room-metrics { grid-template-columns: 1fr; }
+    [data-room-design="monitor"] .room-health { flex-direction: row; flex-wrap: wrap; }
+  }
+  @media (pointer: coarse) {
+    .room-controls button, .room-manage summary, .room-section-group > summary { min-height: 44px; box-sizing: border-box; }
+  }
+  .room-devices .battery-status { display: block; width: fit-content; margin: .35rem 0 .5rem; padding: .2rem .45rem; border-radius: .4rem; }
+  .room-metrics .metric-ist, .room-metrics .metric-soll, .room-metrics button {
+    color: var(--accent); border-color: var(--control-border);
+  }
+  .room-metrics button { margin: 0; cursor: pointer; }
+  .room-metrics button:hover, .room-metrics button[aria-expanded="true"] { background: var(--soft); border-color: var(--accent); }
+  .room-metrics button[aria-expanded="true"] { box-shadow: 0 0 0 1px var(--accent); }
+  .room-picker form { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin-top: .65rem; }
+  .room-picker select, .room-picker button { font: inherit; margin: 0; padding: .35rem .55rem; }
+  .room-feedback { margin: .55rem 0 0; }
+  .room-option, .device-disclosure { padding: .75rem 1rem; }
+  .room-option { border-bottom: 1px solid var(--line); }
+  .room-option dl { grid-template-columns: auto minmax(0, 1fr); }
+  .room-option fieldset { min-width: 0; }
+  #room-order-editor { background: var(--surface); padding: .8rem 1rem; border-radius: .6rem; margin-top: .7rem; }
+  #room-order-editor li { display: flex; align-items: center; gap: .45rem; margin: .3rem 0; }
+  #room-order-editor li span { min-width: 8rem; }
+  .room-devices { padding: .65rem 1rem .15rem; }
+  .room-devices article { border: 1px solid var(--line); }
+  .primary-device { display: inline-block; margin-bottom: .4rem; color: var(--accent); font-size: .86rem; font-weight: 650; }
+  .window-state { font-weight: 650; }
+  .configuration-editor { margin: .6rem 0; }
+  .configuration-editor fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .5rem; padding: .75rem; border: 1px solid var(--line); border-radius: .5rem; }
+  .configuration-option { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .25rem; align-items: center; align-self: start; }
+  .configuration-option > input, .configuration-option > select, .configuration-option > p { grid-column: 1 / -1; min-width: 0; }
+  .configuration-option .option-info {
+    min-width: 1.8rem; min-height: 1.8rem; border: 1px solid var(--control-border); border-radius: 50%;
+    background: var(--surface); color: var(--accent); cursor: pointer; font-weight: 650;
+  }
+  .configuration-option .option-info:hover, .configuration-option .option-info[aria-expanded="true"] { background: var(--tint); }
+  .configuration-option > p { margin: .15rem 0 0; padding: .5rem; border-radius: .4rem; background: var(--soft); font-size: .9rem; }
+  .configuration-editor input, .configuration-editor select, .configuration-editor button { font: inherit; padding: .25rem .45rem; }
+  .configuration-editor select { margin: 0; }
+  .configuration-editor .configuration-targets { display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+  .configuration-editor .configuration-targets[hidden] { display: none; }
+  .configuration-targets label { display: inline-flex; gap: .3rem; align-items: center; }
+  .device-actions { display: flex; gap: .5rem; flex-wrap: wrap; margin: .5rem 0; align-items: center; }
+  .device-actions select { max-width: 100%; margin: 0; }
+  .device-actions button { font: inherit; }
+  .configuration-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin: .6rem 0; }
+  .editor { margin-top: .8rem; }
+  .editor fieldset { border: 1px solid var(--control-border); border-radius: .4rem; margin: .7rem 0; }
+  .schedule-targets { display: flex; flex-wrap: wrap; gap: .35rem .8rem; margin: .6rem 0; }
+  .schedule-targets label { display: inline-flex; align-items: center; gap: .35rem; }
+  .editor .schedule-targets input { width: auto; }
+  .editor-row { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .45rem 0; }
+  .editor input, .editor button { font: inherit; padding: .25rem .4rem; }
+  .editor input { width: 5rem; }
+  .schedule-start { min-width: 5.2rem; font-variant-numeric: tabular-nums; }
+  .schedule-end { display: inline-flex; align-items: center; gap: .3rem; }
+  .schedule-end select { margin: 0; font: inherit; padding: .25rem .35rem; }
+  .editor button { cursor: pointer; }
+  .editor [role="status"] { margin-top: .6rem; }
+  ul { margin: 0 0 .5rem; padding-left: 1rem; }
+</style>
+<header>
+  <h1>MAX! Manager</h1>
+  <p id="status" role="status">Sicherung wird geladen …</p>
+</header>
+<nav id="dashboard-tabs" hidden><a href="/">Live</a> <a href="/?tab=backup">Backup &amp; Restore</a> <a href="/?tab=setup">Ersteinrichtung</a></nav>
+<section id="cube-setup" hidden></section>
+<section id="cube-backups" hidden></section>
+<section id="dashboard-view">
+<label id="history-label" hidden>Sicherung <select id="history"></select></label>
+<label id="reference-label" hidden>Vergleichen mit <select id="reference"></select></label>
+<a id="backup-link" hidden>Rohdaten-Sicherung herunterladen</a>
+<label>Cube <select id="cube" disabled></select></label>
+<label>Raum <select id="room" disabled></select></label>
+<label id="room-design-label" hidden>Raumdesign
+  <select id="room-design">
+    <option value="focus">Temperatur im Fokus</option>
+    <option value="compact">Kompakt</option>
+    <option value="monitor">Genau im Blick</option>
+  </select>
+</label>
+<label id="room-color-label" hidden>Farbschema
+  <select id="room-color">
+    <option value="sage">Salbeigrün</option>
+    <option value="blue">Ozeanblau</option>
+    <option value="sand">Sand</option>
+    <option value="lavender">Lavendel</option>
+    <option value="graphite">Graphit</option>
+  </select>
+</label>
+<p id="cube-info" hidden></p>
+<p id="live-note" hidden role="status"></p>
+<p id="comparison" hidden></p>
+<button id="rename-cube" type="button">Cube-Name ändern</button>
+<button id="arrange-rooms" type="button" hidden>Raumreihenfolge ändern</button>
+<button id="create-room" type="button" hidden>Raum anlegen</button>
+<section id="room-order-editor" hidden></section>
+<p id="device-management-note" role="status" hidden></p>
+<main id="devices"></main>
+</section>
+<script type="module">
+  const cube = document.querySelector('#cube');
+  const room = document.querySelector('#room');
+  const devices = document.querySelector('#devices');
+  const status = document.querySelector('#status');
+  const cubeInfo = document.querySelector('#cube-info');
+  const comparison = document.querySelector('#comparison');
+  const weekdays = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+  const temperature = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 1 });
+  const element = (tag, content) => {
+    const node = document.createElement(tag);
+    node.textContent = content;
+    return node;
+  };
+
+  const roomColor = document.querySelector('#room-color');
+  const roomColorKey = 'max-manager-room-color';
+  function applyColorTheme(color) {
+    roomColor.value = [...roomColor.options].some(option => option.value === color) ? color : 'sage';
+    document.documentElement.dataset.colorTheme = roomColor.value;
+  }
+  let savedColor;
+  try { savedColor = localStorage.getItem(roomColorKey); } catch {}
+  applyColorTheme(savedColor);
+  roomColor.addEventListener('change', () => {
+    applyColorTheme(roomColor.value);
+    try { localStorage.setItem(roomColorKey, roomColor.value); } catch {}
+  });
+
+  async function load(path) {
+    const response = await fetch(path);
+    if (!response.ok) throw new Error('Export fehlt oder ist nicht erreichbar.');
+    return response.json();
+  }
+
+  try {
+    if (location.protocol === 'file:') {
+      await new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = './dashboard-data.js';
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('Die Datei dashboard-data.js fehlt. Sie lässt sich mit node export-dashboard-data.mjs erzeugen.'));
+        document.head.append(script);
+      });
+    }
+    const page = new URL(location.href);
+    const selected = page.searchParams.get('snapshot');
+    const backupTab = location.protocol !== 'file:' && (page.searchParams.get('tab') === 'backup' || selected !== null);
+    const setupTab = location.protocol !== 'file:' && page.searchParams.get('tab') === 'setup';
+    const liveTab = location.protocol !== 'file:' && !backupTab && !setupTab;
+    const tabs = document.querySelector('#dashboard-tabs');
+    tabs.hidden = location.protocol === 'file:';
+    tabs.querySelectorAll('a')[setupTab ? 2 : backupTab ? 1 : 0].setAttribute('aria-current', 'page');
+    document.querySelector('#dashboard-view').hidden = setupTab || (backupTab && selected === null);
+    const compare = page.searchParams.get('compare');
+    const { inventory, schedules, history = [], active: activeId } = location.protocol === 'file:'
+      ? { inventory: globalThis.maxDashboardData[0], schedules: globalThis.maxDashboardData[1] }
+      : liveTab ? {
+        inventory: { cubes: Object.fromEntries(['192.0.2.183', '192.0.2.184']
+          .map(host => [host, { rooms: [], devices: [] }])) },
+        schedules: { cubes: {} },
+      } : await load(selected === null ? '/snapshot' : '/snapshot?id=' + encodeURIComponent(selected));
+    if (!liveTab && (!inventory.captured_at || inventory.captured_at !== schedules.captured_at)) {
+      throw new Error('Inventar und Wochenprogramme stammen aus unterschiedlichen Sicherungen.');
+    }
+    const date = new Intl.DateTimeFormat('de-DE', {
+      dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Europe/Berlin',
+    });
+    status.textContent = liveTab ? 'Live-Ansicht' : setupTab ? 'Zeitzone und Uhrzeit einstellen' : backupTab && selected === null
+      ? 'Sicherungen pro Cube verwalten' : 'Sicherung vom ' + date.format(new Date(inventory.captured_at));
+    if (backupTab && selected !== null && history.length) {
+      const picker = document.querySelector('#history');
+      picker.add(new Option('Aktive Sicherung', ''));
+      for (const id of history) {
+        const captured = id.replace(/T(\d{2})-(\d{2})-(\d{2})/, 'T$1:$2:$3');
+        picker.add(new Option(date.format(new Date(captured)), id));
+      }
+      picker.value = selected ?? '';
+      picker.addEventListener('change', () => {
+        const next = new URL(location.href);
+        if (picker.value) next.searchParams.set('snapshot', picker.value);
+        else next.searchParams.delete('snapshot');
+        next.searchParams.delete('compare');
+        location.assign(next);
+      });
+      document.querySelector('#history-label').hidden = false;
+      const shownId = selected ?? activeId;
+      if (shownId) {
+        const backup = document.querySelector('#backup-link');
+        backup.href = '/backup?id=' + encodeURIComponent(shownId);
+        backup.hidden = false;
+      }
+      const reference = document.querySelector('#reference');
+      reference.add(new Option(selected ? 'Aktive Sicherung' : 'Ohne Vergleich', ''));
+      for (const id of history.filter(id => id !== shownId)) {
+        const captured = id.replace(/T(\d{2})-(\d{2})-(\d{2})/, 'T$1:$2:$3');
+        reference.add(new Option(date.format(new Date(captured)), id));
+      }
+      reference.value = compare ?? '';
+      reference.addEventListener('change', () => {
+        if (reference.value) page.searchParams.set('compare', reference.value);
+        else page.searchParams.delete('compare');
+        location.assign(page);
+      });
+      document.querySelector('#reference-label').hidden = history.length < 2;
+    }
+
+    const referenceId = compare ?? (selected && selected !== activeId ? activeId : null);
+    const active = referenceId && referenceId !== (selected ?? activeId) && location.protocol !== 'file:'
+      ? await load('/snapshot?id=' + encodeURIComponent(referenceId)) : null;
+
+    const modes = { auto: 'Automatik', manual: 'Manuell', vacation: 'Urlaub', boost: 'Boost' };
+    function temp(value) {
+      return value == null ? null : temperature.format(value) + ' °C';
+    }
+
+    function readings(device) {
+      const value = device?.status;
+      if (!value) return {};
+      return {
+        Modus: modes[value.mode],
+        Soll: temp(value.targetTemperatureC),
+        Ist: temp(value.actualTemperatureC),
+        Ventil: value.valvePercent == null ? null : value.valvePercent + ' %',
+        Fenster: value.windowOpen == null ? null : value.windowOpen ? 'offen' : 'geschlossen',
+        Batterie: value.batteryLow == null ? null : value.batteryLow ? 'schwach' : 'OK',
+      };
+    }
+
+    const drafts = new Map();
+
+    function minutes(value) {
+      if (value === '24:00') return 1440;
+      if (!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value)) return NaN;
+      const [hours, remainder] = value.split(':').map(Number);
+      return hours * 60 + remainder;
+    }
+
+    function validateDay(rows) {
+      if (!rows.length || rows.length > 13) throw new Error('Pro Tag sind 1 bis 13 Zeitfenster möglich.');
+      let from = '00:00';
+      const periods = rows.map(({ until, temperatureC }) => {
+        const end = minutes(until);
+        if (!Number.isFinite(end) || end % 5 !== 0 || end <= minutes(from)) {
+          throw new Error('Endzeiten müssen aufsteigend im 5-Minuten-Raster liegen.');
+        }
+        if (!Number.isFinite(temperatureC) || temperatureC < 4.5 || temperatureC > 30.5
+            || !Number.isInteger(temperatureC * 2)) {
+          throw new Error('Temperaturen müssen zwischen 4,5 und 30,5 °C im 0,5-°C-Raster liegen.');
+        }
+        const period = { from, until, temperatureC };
+        from = until;
+        return period;
+      });
+      if (from !== '24:00') throw new Error('Das letzte Zeitfenster muss um 24:00 enden.');
+      return periods;
+    }
+
+    const scheduleViews = [];
+
+    function scheduleEditor(profile, ip, sourceRoom, details) {
+      const key = ip + '/' + profile.address;
+      if (!drafts.has(key)) {
+        const original = liveCubes[ip]?.weeks?.[profile.address] ?? profile.week;
+        drafts.set(key, { base: original, week: structuredClone(original) });
+      }
+      const draft = drafts.get(key);
+      const { week } = draft;
+      const editor = element('div', '');
+      editor.className = 'editor';
+      const dayLabel = element('label', 'Wochentag ');
+      const picker = element('select', '');
+      for (const day of weekdays) picker.add(new Option(day, day));
+      dayLabel.append(picker);
+      const fieldset = element('fieldset', '');
+      fieldset.append(element('legend', 'Zeitfenster ab 00:00'));
+      const rows = element('div', '');
+      fieldset.append(rows);
+      const feedback = element('p', '');
+      feedback.setAttribute('role', 'status');
+      function button(label, action) {
+        const control = element('button', label);
+        control.type = 'button';
+        control.addEventListener('click', action);
+        return control;
+      }
+      const slotControls = new WeakMap();
+      const twoDigits = value => String(value).padStart(2, '0');
+
+      function endTime({ hour, minute }) {
+        return hour.value && minute.value ? hour.value + ':' + minute.value : '';
+      }
+
+      function updateStarts() {
+        let start = '00:00';
+        for (const item of rows.children) {
+          const controls = slotControls.get(item);
+          controls.start.textContent = 'Von ' + (start || '–');
+          start = endTime(controls);
+        }
+      }
+
+      function row(period) {
+        const item = element('div', '');
+        item.className = 'editor-row';
+        const start = element('span', '');
+        start.className = 'schedule-start';
+        const time = element('span', 'Bis ');
+        time.className = 'schedule-end';
+        const hour = element('select', '');
+        const minute = element('select', '');
+        hour.setAttribute('aria-label', 'Bis Stunde');
+        minute.setAttribute('aria-label', 'Bis Minute');
+        hour.add(new Option('–', ''));
+        minute.add(new Option('–', ''));
+        for (let value = 0; value <= 24; value++) hour.add(new Option(twoDigits(value), twoDigits(value)));
+        for (let value = 0; value < 60; value += 5) minute.add(new Option(twoDigits(value), twoDigits(value)));
+        [hour.value = '', minute.value = ''] = period.until.split(':');
+        function updateMinutes() {
+          if (hour.value === '24') minute.value = '00';
+          else if (hour.value && !minute.value) minute.value = '00';
+          minute.disabled = hour.value === '24';
+        }
+        updateMinutes();
+        hour.addEventListener('change', () => { updateMinutes(); updateStarts(); });
+        minute.addEventListener('change', updateStarts);
+        time.append(hour, ':', minute);
+        const tempLabel = element('label', 'Soll °C ');
+        const setpoint = element('input', '');
+        setpoint.type = 'number';
+        setpoint.step = '0.5';
+        setpoint.value = period.temperatureC;
+        tempLabel.append(setpoint);
+        slotControls.set(item, { start, hour, minute, setpoint });
+        item.append(start, time, tempLabel, button('Entfernen', () => {
+          item.remove();
+          updateStarts();
+        }));
+        return item;
+      }
+      let day = picker.value;
+      function showDay() {
+        rows.replaceChildren(...week[day].map(row));
+        updateStarts();
+      }
+      function saveDay() {
+        week[day] = validateDay([...rows.children].map(item => {
+          const controls = slotControls.get(item);
+          return { until: endTime(controls), temperatureC: controls.setpoint.valueAsNumber };
+        }));
+      }
+      picker.addEventListener('change', () => {
+        try {
+          saveDay();
+          day = picker.value;
+          showDay();
+          feedback.textContent = '';
+        } catch (error) {
+          picker.value = day;
+          feedback.textContent = error.message;
+        }
+      });
+      const add = button('Zeitfenster hinzufügen', () => {
+        if (rows.children.length >= 13) {
+          feedback.textContent = 'Pro Tag sind höchstens 13 Zeitfenster möglich.';
+          return;
+        }
+        const added = row({ until: rows.children.length ? '' : '24:00', temperatureC: '' });
+        rows.insertBefore(added, rows.lastElementChild);
+        updateStarts();
+        slotControls.get(added).hour.focus();
+      });
+      const check = button('Tagesplan prüfen', () => {
+        try {
+          saveDay();
+          feedback.textContent = day + ': ' + week[day].length + ' Zeitfenster von 00:00 bis 24:00 geprüft.';
+        } catch (error) {
+          feedback.textContent = error.message;
+        }
+      });
+      editor.append(element('h4', 'Tagesplan bearbeiten'), dayLabel, fieldset, add, ' ', check);
+      function checklist(title, options) {
+        const field = element('fieldset', '');
+        field.append(element('legend', title));
+        field.className = 'schedule-targets';
+        const inputs = options.map(({ label, value }) => {
+          const wrapper = element('label', '');
+          const input = element('input', '');
+          input.type = 'checkbox';
+          wrapper.append(input, label);
+          field.append(wrapper);
+          return { input, value };
+        });
+        return { field, inputs };
+      }
+      const dayChoices = checklist('Diesen Tagesplan auch übernehmen für', weekdays.map(day => ({ label: day, value: day })));
+      const entry = inventory.cubes[ip];
+      const otherRooms = entry.rooms.filter(room => room.id !== sourceRoom.id
+        && entry.devices.some(device => device.roomId === room.id && isThermostat(device)))
+        .map(room => ({ label: roomName(ip, room), value: { cube: ip, roomId: room.id } }));
+      const roomChoices = checklist('Zielräume auf diesem Cube', otherRooms);
+      const copyWholeWeek = element('input', '');
+      copyWholeWeek.type = 'checkbox';
+      if (otherRooms.length) {
+        const label = element('label', '');
+        label.append(copyWholeWeek, 'Ganzen Wochenplan auf ausgewählte Räume kopieren');
+        roomChoices.field.append(label);
+        roomChoices.field.append(element('small', 'Ohne Änderungen am Tagesplan wird die ganze Woche kopiert.'));
+      } else {
+        roomChoices.field.hidden = true;
+      }
+      const output = element('ul', '');
+      let plan;
+      let pending;
+      let revision = 0;
+      let submittedRevision;
+      let busy = false;
+      function invalidate() {
+        if (busy) return;
+        revision++;
+        plan = undefined;
+        apply.disabled = true;
+        if (!pending) output.replaceChildren();
+      }
+      const selectAllDays = button('Alle anderen Tage auswählen', () => {
+        for (const { input, value } of dayChoices.inputs) input.checked = value !== day;
+        invalidate();
+      });
+      function updateDayChoices() {
+        for (const { input, value } of dayChoices.inputs) {
+          input.disabled = busy || value === day;
+          if (value === day) input.checked = false;
+        }
+      }
+      picker.addEventListener('change', updateDayChoices);
+      async function send(payload) {
+        const response = await fetch('/week-program', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        return data;
+      }
+      function setBusy(value) {
+        busy = value;
+        for (const input of [picker, add, check, selectAllDays, preview]) input.disabled = value;
+        fieldset.disabled = roomChoices.field.disabled = value;
+        apply.disabled = value || !plan;
+        updateDayChoices();
+      }
+      const preview = button('Vorschau', async () => {
+        try {
+          saveDay();
+          const changed = Object.fromEntries(weekdays.filter(day =>
+            JSON.stringify(week[day]) !== JSON.stringify(draft.base[day])).map(day => [day, week[day]]));
+          const additionalDays = dayChoices.inputs.filter(choice => choice.input.checked && choice.value !== day);
+          for (const { value } of additionalDays) changed[value] = structuredClone(week[day]);
+          const targets = roomChoices.inputs.filter(choice => choice.input.checked).map(choice => choice.value);
+          let payload;
+          if (copyWholeWeek.checked || (targets.length && !Object.keys(changed).length)) {
+            if (!targets.length) throw new Error('Wähle mindestens einen Zielraum aus.');
+            payload = { cube: ip, rooms: targets, days: { ...week, ...changed } };
+          } else {
+            if (!Object.keys(changed).length) {
+              throw new Error('Bearbeite den Tagesplan, wähle weitere Tage aus oder kopiere den ganzen Wochenplan.');
+            }
+            payload = { cube: ip, rooms: [{ cube: ip, roomId: sourceRoom.id }, ...targets], days: changed };
+          }
+          pending = undefined;
+          plan = undefined;
+          output.replaceChildren();
+          setBusy(true);
+          feedback.textContent = 'Wochenprogramme werden vom Cube gelesen …';
+
+          const data = await send({ ...payload, preview: true });
+          for (const room of data.rooms) output.append(element('li', (room.name || 'Raum ' + room.roomId)
+            + ' · ' + cubeName(room.cube) + ' · ' + room.days.join(', ') + ' · '
+            + room.thermostats.length + ' Thermostat(e)'));
+          for (const room of data.unchanged) output.append(element('li',
+            room.name + ' · ' + cubeName(room.cube) + ' · Bereits auf dem gewünschten Stand'));
+          const radio = data.radio ?? [];
+          const blocked = radio.some(cube => cube.duty >= 100 || cube.slots === 0);
+          for (const { cube, duty, slots } of radio) {
+            output.append(element('li', cubeName(cube) + ' · Funkbudget belegt: ' + duty + ' % · freie Plätze: ' + slots));
+          }
+          if (data.rooms.length && !blocked) plan = { payload: { ...payload, token: data.token }, expected: data.rooms };
+          feedback.textContent = blocked ? 'Funkbudget oder Warteschlange voll. Warte und öffne die Vorschau erneut.'
+            : data.rooms.length ? data.rooms.length + ' Raum/Räume werden geändert.'
+            : 'Die ausgewählten Pläne sind bereits auf den Cubes gespeichert.';
+        } catch (error) {
+          feedback.textContent = error.message;
+        } finally { setBusy(false); }
+      });
+      const apply = button('Auf Cube übernehmen', async () => {
+        if (!plan || busy) return;
+        const { payload, expected } = plan;
+        plan = undefined;
+        setBusy(true);
+        output.replaceChildren();
+        feedback.textContent = 'Wochenpläne werden geschrieben und zurückgelesen …';
+        try {
+          const data = await send(payload);
+          submittedRevision = revision;
+          pending = expected.map(room => {
+            const result = data.rooms.find(item => item.cube === room.cube && item.roomId === room.roomId);
+            const confirmed = result?.confirmed === true;
+            const status = element('li', room.name + ' · ' + cubeName(room.cube) + ' · '
+              + (result?.message ?? 'Keine Rückmeldung erhalten'));
+            output.append(status);
+            return { ...room, status, confirmed,
+              days: Object.fromEntries(room.days.map(day => [day, payload.days[day]])),
+              after: Date.parse(liveCubes[room.cube]?.checkedAt) || 0 };
+          });
+          for (const room of data.rooms) {
+            const live = liveCubes[room.cube]?.weeks;
+            if (live) for (const item of room.thermostats) if (item.week) live[item.address] = item.week;
+          }
+        } catch (error) {
+          feedback.textContent = error.message;
+        } finally {
+          setBusy(false);
+          refresh();
+          void loadLive();
+        }
+      });
+      function refresh() {
+        if (busy) return;
+        if (pending) {
+          for (const room of pending) {
+            const live = liveCubes[room.cube];
+            if (room.confirmed || !(Date.parse(live?.checkedAt) > room.after)) continue;
+            room.confirmed = room.thermostats.every(item => Object.entries(room.days).every(([day, periods]) =>
+              JSON.stringify(live.weeks?.[item.address]?.[day]) === JSON.stringify(periods)));
+            if (room.confirmed) room.status.textContent = room.name + ' · ' + cubeName(room.cube) + ' · Vom Cube zurückgelesen';
+          }
+          const confirmed = pending.filter(room => room.confirmed).length;
+          feedback.textContent = confirmed + ' von ' + pending.length + ' Räumen bestätigt.';
+          if (confirmed === pending.length) {
+            const applied = Object.fromEntries(pending.filter(room => room.cube === ip
+              && room.roomId === sourceRoom.id).flatMap(room => Object.entries(room.days)));
+            draft.base = { ...draft.base, ...applied };
+            pending = undefined;
+            output.replaceChildren();
+            if (revision === submittedRevision) {
+              Object.assign(week, structuredClone(applied));
+              showDay();
+              for (const { input } of [...dayChoices.inputs, ...roomChoices.inputs]) input.checked = false;
+              copyWholeWeek.checked = false;
+              details.open = false;
+            }
+          }
+        }
+        const live = liveCubes[ip]?.weeks?.[profile.address];
+        if (!live || plan || pending || rows.contains(document.activeElement)
+            || JSON.stringify(draft.base) !== JSON.stringify(week)
+            || JSON.stringify(draft.base) === JSON.stringify(live)) return;
+        try {
+          saveDay();
+          if (JSON.stringify(draft.base) !== JSON.stringify(week)) return;
+          draft.base = live;
+          Object.assign(week, structuredClone(live));
+          showDay();
+        } catch {}
+      }
+      editor.addEventListener('input', invalidate);
+      editor.addEventListener('change', invalidate);
+      editor.addEventListener('click', event => {
+        if (event.target.textContent === 'Entfernen' || event.target === add) invalidate();
+      });
+      editor.append(dayChoices.field, selectAllDays, roomChoices.field, preview, ' ', apply, output);
+      scheduleViews.push(refresh);
+      setBusy(false);
+      editor.append(feedback);
+      showDay();
+      return editor;
+    }
+
+    function isThermostat(device) {
+      return [1, 2, 3].includes(device.typeId);
+    }
+
+    function primaryThermostat(heaters) {
+      return heaters.find(device => device.typeId === 3) ?? heaters[0];
+    }
+
+    const configurationEditors = new Map();
+
+    function roomConfiguration(configurations) {
+      const values = {};
+      for (const configuration of configurations.filter(Boolean)) {
+        for (const [key, value] of Object.entries(configuration)) {
+          values[key] = Object.hasOwn(values, key) && values[key] !== value ? null : value;
+        }
+      }
+      return Object.keys(values).length ? values : null;
+    }
+
+    function configurationEditor(device, host, config, details, members, roomId) {
+      const definitions = {
+        comfortC: ['Komfort °C', 'Solltemperatur beim Umschalten auf Komfort.', 4.5, 30.5, .5],
+        ecoC: ['Eco °C', 'Solltemperatur beim Umschalten auf Eco. Sie dient als Absenktemperatur.', 4.5, 30.5, .5],
+        minSetpointC: ['Sollwert Minimum °C', 'Untergrenze für die einstellbare Solltemperatur.', 4.5, 30.5, .5],
+        maxSetpointC: ['Sollwert Maximum °C', 'Obergrenze für die einstellbare Solltemperatur.', 4.5, 30.5, .5],
+        temperatureOffsetC: ['Temperaturkorrektur °C', 'Gleicht den Temperaturunterschied zwischen Heizkörper und Raum aus. Beispiel: Wird der Raum bei 20 °C Soll nur 18 °C warm, beträgt die Korrektur −2 °C.', -3.5, 3.5, .5],
+        windowOpenC: ['Fenster offen °C', 'Solltemperatur während der Lüftungsabsenkung.', 4.5, 30.5, .5],
+        windowOpenMinutes: ['Fenster-offen-Dauer in min', 'Dauer der Lüftungsabsenkung. Ohne Fensterkontakt startet sie bei einem schnellen Temperaturabfall. 0 Minuten schalten diese Erkennung aus. Mit Fensterkontakt kann die Absenkung beim Schließen früher enden.', 0, 60, 5],
+        descalingDay: ['Entkalkungstag', 'Wochentag der Ventilschutzfahrt. Das Thermostat bewegt das Ventil kurz, damit es sich nicht festsetzt.', weekdays],
+        descalingHour: ['Entkalkung um volle Stunde', 'Startzeit der wöchentlichen Ventilschutzfahrt am gewählten Tag.', 0, 23, 1],
+        maxValvePercent: ['Maximale Ventilöffnung %', 'Begrenzt, wie weit das Heizkörperventil öffnen kann.', 0, 100, 1],
+        valveOffsetPercent: ['Ventil-Offset %', 'Korrekturwert für die Ventilstellung in Prozent. Bei 0 % wird kein Offset eingestellt.', 0, 100, 1],
+      };
+      const form = element('form', '');
+      form.className = 'configuration-editor';
+      const fields = element('fieldset', '');
+      fields.append(element('legend', 'Einstellungen bearbeiten'));
+      const inputs = new Map();
+      let base = config;
+      function currentConfiguration() {
+        const configurations = liveCubes[host]?.configurations;
+        return roomConfiguration(members.map(member => configurations?.[member.address]));
+      }
+      for (const [key, [name, help, min, max, step]] of Object.entries(definitions)) {
+        if (!Object.hasOwn(config, key)) continue;
+        const label = element('label', name);
+        const input = element(Array.isArray(min) ? 'select' : 'input', '');
+        if (Array.isArray(min)) {
+          input.add(new Option('–', ''));
+          for (const value of min) input.add(new Option(value, value));
+        } else {
+          input.type = 'number';
+          input.min = min;
+          input.max = max;
+          input.step = step;
+        }
+        const option = element('div', '');
+        option.className = 'configuration-option';
+        input.id = 'configuration-' + host + '-' + device.address + '-' + key;
+        label.htmlFor = input.id;
+        const info = element('button', 'i');
+        info.className = 'option-info';
+        info.type = 'button';
+        info.setAttribute('aria-label', 'Info zu ' + name);
+        info.setAttribute('aria-expanded', 'false');
+        const hint = element('p', help);
+        hint.id = input.id + '-help';
+        hint.hidden = true;
+        info.setAttribute('aria-controls', hint.id);
+        info.addEventListener('click', () => {
+          hint.hidden = !hint.hidden;
+          info.setAttribute('aria-expanded', String(!hint.hidden));
+          if (hint.hidden) input.removeAttribute('aria-describedby');
+          else input.setAttribute('aria-describedby', hint.id);
+        });
+        option.append(label, info, input, hint);
+        inputs.set(key, input);
+        fields.append(option);
+      }
+
+      const actions = element('div', '');
+      actions.className = 'configuration-actions';
+      const scope = element('input', '');
+      scope.type = 'checkbox';
+      const targets = element('fieldset', '');
+      targets.className = 'configuration-targets';
+      targets.append(element('legend', 'Auf Räume dieses Cubes anwenden'));
+      const scopeLabel = element('label', '');
+      scopeLabel.append(scope, 'Alle Räume');
+      const roomInputs = orderedRooms(host, inventory.cubes[host].rooms)
+        .filter(room => roomId && inventory.cubes[host].devices.some(member =>
+          member.roomId === room.id && isThermostat(member) && member.configuration))
+        .map(room => {
+          const label = element('label', '');
+          const input = element('input', '');
+          input.type = 'checkbox';
+          input.checked = room.id === roomId;
+          label.append(input, roomName(host, room));
+          targets.append(label);
+          return { input, roomId: room.id };
+        });
+      targets.append(scopeLabel);
+      targets.hidden = !roomInputs.length;
+      scope.addEventListener('change', () => {
+        for (const { input } of roomInputs) input.disabled = scope.checked;
+      });
+      const preview = element('button', 'Vorschau');
+      preview.type = 'submit';
+      const apply = element('button', 'Auf Cube übernehmen');
+      apply.type = 'button';
+      apply.disabled = true;
+      const feedback = element('p', '');
+      feedback.setAttribute('role', 'status');
+      const list = element('ul', '');
+      let plan;
+      let pending;
+      let submittedValues;
+      let pendingUntil;
+      let retryPayload;
+      let busy = false;
+      const retry = element('button', 'Offene Geräte erneut prüfen');
+      const close = element('button', 'Schließen');
+      retry.type = close.type = 'button';
+      retry.hidden = close.hidden = true;
+      function resetInputs(values) {
+        base = values;
+        for (const [key, input] of inputs) {
+          input.value = values[key] ?? '';
+          if (input.type === 'number') input.placeholder = values[key] == null ? 'Uneinheitlich' : '';
+        }
+      }
+      function dirty() {
+        return [...inputs].some(([key, input]) => input.value !== String(base[key] ?? ''));
+      }
+      function refresh() {
+        if (busy) return;
+        const own = liveCubes[host];
+        const configuration = currentConfiguration();
+        const canRefresh = !plan && !dirty();
+        if (pending) {
+          const remaining = pending.filter(item => {
+            if (item.confirmed) return false;
+            const live = liveCubes[item.cube];
+            if (!(Date.parse(live?.checkedAt) > item.after)) return true;
+            const values = live.configurations?.[item.address];
+            item.confirmed = Boolean(values && Object.entries(item.changes).every(([key, value]) => values[key] === value));
+            return !item.confirmed;
+          });
+          const confirmed = pending.length - remaining.length;
+          const expired = Date.now() >= pendingUntil;
+          feedback.textContent = confirmed + ' von ' + pending.length + ' Thermostaten bestätigt.'
+            + (remaining.length && expired ? ' Die übrigen Geräte wurden bisher nicht bestätigt.' : '');
+          list.replaceChildren(...remaining.map(item => {
+            const room = inventory.cubes[item.cube]?.rooms.find(room => room.id === item.roomId);
+            const status = item.message && item.message !== 'Vom Cube noch nicht bestätigt'
+              ? item.message : expired ? 'Nicht bestätigt' : 'Rückmeldung ausstehend';
+            return element('li', (room ? roomName(item.cube, room) + ' · ' : '') + deviceName(item.cube, item) + ' · ' + status);
+          }));
+          retry.hidden = !remaining.length || !expired;
+          close.hidden = !remaining.length;
+          if (!remaining.length) {
+            pending = undefined;
+            if (!plan && submittedValues.every(([input, value]) => input.value === value)) {
+              if (configuration) resetInputs(configuration);
+              details.open = false;
+            }
+          }
+        }
+        if (configuration && canRefresh && Date.now() - Date.parse(own.checkedAt) < 60_000) {
+          resetInputs(configuration);
+        }
+      }
+      resetInputs(config);
+      details.addEventListener('toggle', () => { if (details.open) refresh(); });
+      configurationEditors.set(host + '/' + device.address, refresh);
+      actions.append(preview, apply, retry, close);
+      if (roomId) form.append(element('p',
+        'Leere Felder können unterschiedliche Gerätewerte anzeigen. Nur eingegebene Änderungen werden übernommen.'));
+      form.append(fields, targets, actions, feedback, list);
+      form.addEventListener('input', () => {
+        plan = undefined;
+        apply.disabled = true;
+        feedback.textContent = '';
+        list.replaceChildren();
+      });
+
+      async function send(payload) {
+        const response = await fetch('/device-configuration', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error);
+        return data;
+      }
+      function setBusy(value) {
+        busy = value;
+        fields.disabled = targets.disabled = preview.disabled = retry.disabled = close.disabled = value;
+        apply.disabled = value || !plan;
+      }
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (busy) return;
+        const changes = Object.fromEntries([...inputs].filter(([, input]) => input.value !== '').map(([key, input]) =>
+          [key, key === 'descalingDay' ? input.value : Number(input.value)]).filter(([key, value]) => value !== base[key]));
+        if (!Object.keys(changes).length) {
+          feedback.textContent = 'Bitte mindestens einen Wert ändern.';
+          return;
+        }
+        const roomIds = roomInputs.filter(({ input }) => input.checked).map(choice => choice.roomId);
+        if (!scope.checked && roomInputs.length && !roomIds.length) {
+          feedback.textContent = 'Wähle mindestens einen Zielraum aus.';
+          return;
+        }
+        await prepare({ cube: host, address: device.address, changes, allRooms: scope.checked,
+          ...(roomId ? { roomId } : {}), ...(!scope.checked && roomIds.length ? { roomIds } : {}) });
+      });
+      retry.addEventListener('click', () => {
+        if (busy || !pending) return;
+        const addresses = pending.filter(item => !item.confirmed).map(item => item.address);
+        if (addresses.length) void prepare({ ...retryPayload, addresses });
+      });
+      close.addEventListener('click', () => {
+        pending = undefined;
+        retry.hidden = close.hidden = true;
+        const configuration = currentConfiguration();
+        if (configuration) resetInputs(configuration);
+        feedback.textContent = '';
+        list.replaceChildren();
+        details.open = false;
+      });
+
+      async function acknowledge(item, payload) {
+        if (busy) return;
+        plan = undefined;
+        setBusy(true);
+        feedback.textContent = 'Gerätefehler wird am Cube quittiert …';
+        let result;
+        try {
+          result = await send({ cube: item.cube, address: item.address, action: 'acknowledge-error' });
+        } catch (error) {
+          feedback.textContent = error.message;
+          return;
+        } finally {
+          setBusy(false);
+        }
+        await prepare(payload, result.cleared ? 'Der Cube meldet den Gerätefehler nicht mehr.'
+          : 'Quittierung gesendet. Der Cube meldet den Fehler weiterhin.');
+        void loadLive();
+      }
+
+      async function prepare(payload, notice = '') {
+        plan = undefined;
+        list.replaceChildren();
+        feedback.textContent = 'Aktuelle Einstellungen werden gelesen …';
+        setBusy(true);
+        try {
+          const data = await send({ ...payload, preview: true });
+          pending = undefined;
+          retry.hidden = close.hidden = true;
+          for (const item of data.devices) {
+            const room = inventory.cubes[item.cube].rooms.find(room => room.id === item.roomId);
+            const displayName = deviceName(item.cube, item);
+            const values = Object.entries(item.changes).map(([key, value]) => definitions[key][0] + ' ' + value);
+            const row = element('li', (room ? roomName(item.cube, room) + ' · ' : '') + displayName + ' · ' + values.join(', '));
+            if (item.deviceError) {
+              const clear = element('button', 'Gerätefehler quittieren');
+              clear.type = 'button';
+              clear.addEventListener('click', () => void acknowledge(item, payload));
+              row.append(' · Der Cube meldet einen Gerätefehler. ', clear);
+            }
+            list.append(row);
+          }
+          if (data.devices.length) plan = { payload: { ...payload, token: data.token }, expected: data.devices };
+          const summary = data.devices.some(item => item.deviceError)
+            ? 'Für mindestens ein Thermostat meldet der Cube einen Gerätefehler.'
+            : data.devices.length ? data.devices.length + ' Thermostat(e) werden geändert.'
+              : 'Alle passenden Werte sind bereits gesetzt.';
+          feedback.textContent = [notice, summary].filter(Boolean).join(' ');
+          if (!data.devices.length && payload.addresses) {
+            const configuration = currentConfiguration();
+            if (configuration) resetInputs(configuration);
+            details.open = false;
+          }
+        } catch (error) {
+          feedback.textContent = error.message;
+        } finally {
+          setBusy(false);
+        }
+      }
+      apply.addEventListener('click', async () => {
+        if (!plan || busy) return;
+        const { payload, expected } = plan;
+        plan = undefined;
+        pending = undefined;
+        setBusy(true);
+        feedback.textContent = 'Einstellungen werden geschrieben und zurückgelesen …';
+        list.replaceChildren();
+        try {
+          const data = await send(payload);
+          for (const item of data.devices) list.append(element('li', deviceName(item.cube, item) + ' · ' + item.message));
+          const confirmed = data.devices.filter(item => item.confirmed).length;
+          feedback.textContent = confirmed + ' von ' + data.devices.length + ' Thermostaten bestätigt.';
+          for (const item of data.devices) {
+            const configurations = liveCubes[item.cube]?.configurations;
+            if (configurations && item.configuration) configurations[item.address] = item.configuration;
+          }
+          if (confirmed === data.devices.length) {
+            const configuration = currentConfiguration();
+            if (configuration) resetInputs(configuration);
+            details.open = false;
+          } else {
+            submittedValues = [...inputs.values()].map(input => [input, input.value]);
+            pendingUntil = Date.now() + 75_000;
+            const { token, ...operation } = payload;
+            retryPayload = operation;
+            pending = expected.map(item => {
+              const result = data.devices.find(device => device.cube === item.cube && device.address === item.address);
+              return { ...item, confirmed: result?.confirmed === true, message: result?.message,
+                after: Date.parse(liveCubes[item.cube]?.checkedAt) || 0 };
+            });
+          }
+          void loadLive();
+        } catch (error) {
+          feedback.textContent = error.message;
+        } finally {
+          setBusy(false);
+          if (pending) refresh();
+        }
+      });
+      return form;
+    }
+
+    function roomControl(roomInfo, heaters, host, metrics) {
+      const panel = element('div', '');
+      panel.className = 'room-picker';
+      panel.hidden = true;
+      const form = element('form', '');
+      const label = element('label', '');
+      const select = element('select', '');
+      label.append(select);
+      const apply = element('button', 'Übernehmen');
+      apply.type = 'submit';
+      const cancel = element('button', 'Abbrechen');
+      cancel.type = 'button';
+      const feedback = element('p', '');
+      feedback.className = 'room-feedback';
+      feedback.hidden = true;
+      feedback.setAttribute('role', 'status');
+      let kind;
+      let setpoints = [];
+      let currentModes = [];
+      let pending;
+
+      function close(restoreFocus = true) {
+        const trigger = metrics[kind];
+        panel.hidden = true;
+        for (const field of ['soll', 'mode']) metrics[field].setAttribute('aria-expanded', 'false');
+        if (restoreFocus) trigger?.focus();
+      }
+
+      function open(field) {
+        if (select.disabled) return;
+        if (kind === field && !panel.hidden) return close();
+        kind = field;
+        const temperaturePicker = field === 'soll';
+        const labelText = temperaturePicker ? 'Solltemperatur' : 'Betriebsmodus';
+        label.replaceChildren(labelText + ' ', select);
+        select.replaceChildren();
+        if (temperaturePicker) {
+          const min = Math.max(5, ...heaters.map(device => device.configuration?.minSetpointC ?? 5));
+          const max = Math.min(30, ...heaters.map(device => device.configuration?.maxSetpointC ?? 30));
+          for (let half = Math.ceil(min * 2); half <= Math.floor(max * 2); half++) {
+            select.add(new Option(temp(half / 2), half / 2));
+          }
+          if (setpoints.length === 1 && [...select.options].some(option => option.value === String(setpoints[0]))) {
+            select.value = String(setpoints[0]);
+          } else {
+            select.selectedIndex = -1;
+          }
+        } else {
+          for (const mode of ['auto', 'manual']) select.add(new Option(modes[mode], mode));
+          select.value = currentModes.length === 1 ? currentModes[0] : '';
+        }
+        select.required = true;
+        panel.hidden = false;
+        feedback.hidden = true;
+        for (const key of ['soll', 'mode']) metrics[key].setAttribute('aria-expanded', String(key === field));
+        select.focus();
+      }
+
+      for (const field of ['soll', 'mode']) {
+        metrics[field].setAttribute('aria-expanded', 'false');
+        metrics[field].addEventListener('click', () => open(field));
+      }
+      cancel.addEventListener('click', () => close());
+      form.addEventListener('keydown', event => {
+        if (event.key === 'Escape' && !select.disabled) close();
+      });
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!select.value || select.disabled) return;
+        const temperaturePicker = kind === 'soll';
+        const target = temperaturePicker ? Number(select.value) : null;
+        const mode = temperaturePicker ? '' : select.value;
+        pending = undefined;
+        select.disabled = apply.disabled = cancel.disabled = true;
+        feedback.hidden = false;
+        feedback.textContent = 'Änderung wird gesendet und geprüft …';
+        try {
+          const response = await fetch('/room-temperature', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cube: host, roomId: roomInfo.id,
+              target,
+              mode }),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error);
+          const values = data.thermostats.map(state => state.name + ' ' + (temp(state.targetTemperatureC) ?? 'unbekannt')
+            + (modes[state.mode] ? ' · ' + modes[state.mode] : ''));
+          feedback.textContent = (data.confirmed ? 'Änderung bestätigt' : 'Änderung noch nicht von allen Thermostaten bestätigt')
+            + ' · ' + values.join(' · ');
+          if (data.confirmed) close();
+          else pending = { target, mode, selected: select.value, kind,
+            after: Date.parse(liveCubes[host]?.checkedAt) || 0 };
+          void loadLive();
+        } catch (error) {
+          feedback.textContent = error.message;
+          pending = { rejected: true, selected: select.value, kind,
+            after: Date.parse(liveCubes[host]?.checkedAt) || 0 };
+        } finally {
+          select.disabled = apply.disabled = cancel.disabled = false;
+        }
+      });
+      form.append(label, apply, cancel);
+      panel.append(form);
+      return {
+        panel, feedback,
+        readings(temperatures, modes, live) {
+          setpoints = temperatures;
+          currentModes = modes;
+          if (!pending || !live || Date.parse(live.checkedAt) <= pending.after) return;
+          const confirmed = pending.rejected || (live.devices && heaters.every(device => {
+            const state = live.devices[device.address];
+            return state && (pending.target === null
+              ? state.mode === pending.mode : state.targetTemperatureC === pending.target);
+          }));
+          if (!confirmed) return;
+          feedback.textContent = '';
+          feedback.hidden = true;
+          if (kind === pending.kind && select.value === pending.selected) close(false);
+          pending = undefined;
+        },
+      };
+    }
+
+    const liveNote = document.querySelector('#live-note');
+    const showLive = liveTab;
+    const roomDesign = document.querySelector('#room-design');
+    document.querySelector('#room-design-label').hidden = !showLive;
+    const roomDesignKey = 'max-manager-room-design';
+    let savedDesign;
+    try { savedDesign = localStorage.getItem(roomDesignKey); } catch {}
+    roomDesign.value = ['focus', 'compact', 'monitor'].includes(savedDesign) ? savedDesign : 'focus';
+    function applyRoomDesign() {
+      const design = showLive ? roomDesign.value : 'compact';
+      devices.dataset.roomDesign = design;
+      for (const section of devices.querySelectorAll('.room-section-group')) {
+        section.open = design !== 'focus';
+      }
+    }
+    applyRoomDesign();
+    roomDesign.addEventListener('change', () => {
+      applyRoomDesign();
+      try { localStorage.setItem(roomDesignKey, roomDesign.value); } catch {}
+    });
+    document.querySelector('#room-color-label').hidden = !showLive;
+    const statusRows = new Map();
+    const roomRows = [];
+    let roomOrders = {};
+    const arrangeButton = document.querySelector('#arrange-rooms');
+    const createRoomButton = document.querySelector('#create-room');
+    createRoomButton.hidden = !showLive;
+    createRoomButton.addEventListener('click', () => {
+      const host = cube.value;
+      const name = window.prompt('Name des neuen Raums auf „' + cubeName(host) + '“')?.trim();
+      if (host && name) void changeRoom(createRoomButton, { cube: host, action: 'create-room', name });
+    });
+    const orderEditor = document.querySelector('#room-order-editor');
+    let orderDraft;
+
+    function orderedRooms(host, rooms) {
+      const order = showLive ? roomOrders[host] ?? [] : [];
+      const ranks = new Map(order.map((id, index) => [id, index]));
+      return [...rooms].sort((a, b) => (ranks.get(a.id) ?? order.length) - (ranks.get(b.id) ?? order.length));
+    }
+
+    function updateRoomOrder() {
+      if (!showLive) return;
+      const current = inventory.cubes[cube.value];
+      arrangeButton.hidden = current.rooms.length < 2;
+      const order = orderedRooms(cube.value, current.rooms);
+      const grid = devices.querySelector('.room-grid');
+      if (grid) {
+        const cards = new Map(roomRows.map(row => [row.group.id, row.panel]));
+        const wanted = [...order.map(item => cards.get(item.id)).filter(Boolean), cards.get(0)].filter(Boolean);
+        wanted.forEach((card, index) => {
+          if (grid.children[index] !== card) grid.insertBefore(card, grid.children[index] ?? null);
+        });
+      }
+      const options = new Map([...room.options].map(option => [option.value, option]));
+      const selectedRoom = room.value;
+      const wanted = [options.get(''), ...order.map(item => options.get(String(item.id))), options.get('0')].filter(Boolean);
+      wanted.forEach((option, index) => {
+        if (room.options[index] !== option) room.insertBefore(option, room.options[index] ?? null);
+      });
+      room.value = selectedRoom;
+    }
+
+    function renderOrderEditor() {
+      if (!orderDraft) return;
+      const { host, order } = orderDraft;
+      const current = inventory.cubes[host];
+      const names = new Map(current.rooms.map(item => [item.id, roomName(host, item)]));
+      const items = element('ol', '');
+      order.forEach((id, index) => {
+        const item = element('li', '');
+        item.append(element('span', names.get(id) ?? String(id)));
+        for (const [caption, direction] of [['↑', -1], ['↓', 1]]) {
+          const move = element('button', caption);
+          move.type = 'button';
+          move.setAttribute('aria-label', (names.get(id) ?? '') + (direction < 0 ? ' nach oben' : ' nach unten'));
+          const target = index + direction;
+          move.disabled = target < 0 || target >= order.length;
+          move.addEventListener('click', () => {
+            [order[index], order[target]] = [order[target], order[index]];
+            renderOrderEditor();
+          });
+          item.append(move);
+        }
+        items.append(item);
+      });
+      const save = element('button', 'Reihenfolge speichern');
+      const cancel = element('button', 'Abbrechen');
+      const feedback = element('p', '');
+      feedback.setAttribute('role', 'status');
+      cancel.addEventListener('click', closeOrderEditor);
+      save.addEventListener('click', async () => {
+        save.disabled = true;
+        try {
+          const response = await fetch('/room-order', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cube: host, order }),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error);
+          roomOrders = data;
+          updateRoomOrder();
+          if (orderDraft?.host === host) closeOrderEditor();
+        } catch (error) {
+          feedback.textContent = error.message;
+        } finally { save.disabled = false; }
+      });
+      orderEditor.replaceChildren(items, save, ' ', cancel, feedback);
+      orderEditor.hidden = false;
+    }
+
+    function closeOrderEditor() {
+      orderDraft = undefined;
+      orderEditor.hidden = true;
+    }
+
+    arrangeButton.addEventListener('click', () => {
+      if (orderDraft) return closeOrderEditor();
+      orderDraft = { host: cube.value, order: orderedRooms(cube.value, inventory.cubes[cube.value].rooms).map(room => room.id) };
+      renderOrderEditor();
+    });
+
+    let liveCubes = {};
+    let topologyKey;
+    const cubeHosts = Object.keys(inventory.cubes);
+    if (showLive) {
+      for (const host of cubeHosts) inventory.cubes[host] = { rooms: [], devices: [] };
+      schedules.cubes = {};
+    }
+    const confirmedRoomNames = new Map();
+    const roomRenameConfirmations = new Set();
+    const confirmedDeviceNames = new Map();
+    function roomName(host, item) {
+      if (!showLive) return item.name;
+      return confirmedRoomNames.get(host)?.get(item.id)
+        ?? liveCubes[host]?.rooms?.find(room => room.id === item.id)?.name ?? item.name;
+    }
+    function deviceName(host, device) {
+      return (showLive ? confirmedDeviceNames.get(host)?.[device.address] : null) ?? (device.name || device.type);
+    }
+    function updateRoomNames() {
+      for (const { device, title, configurationName } of statusRows.values()) {
+        const name = deviceName(cube.value, device);
+        title.textContent = name;
+        if (configurationName) configurationName.textContent = name;
+      }
+      for (const option of room.options) {
+        const item = inventory.cubes[cube.value].rooms.find(item => String(item.id) === option.value);
+        if (item) option.textContent = roomName(cube.value, item);
+      }
+      for (const { group, title } of roomRows) title.textContent = roomName(cube.value, group);
+      const selectedRoom = inventory.cubes[cube.value].rooms.find(item => String(item.id) === room.value);
+      if (selectedRoom) devices.querySelector('h2').textContent = roomName(cube.value, selectedRoom);
+    }
+
+    function renameButton(host, item, kind) {
+      const isRoom = kind === 'room';
+      const label = isRoom ? 'Raumname' : 'Gerätename';
+      const currentName = () => isRoom ? roomName(host, item) : deviceName(host, item);
+      const button = element('button', label + ' auf Cube ändern');
+      button.type = 'button';
+      const feedback = element('p', '');
+      feedback.setAttribute('role', 'status');
+      button.addEventListener('click', async () => {
+        const previousName = currentName();
+        const name = window.prompt(label + ' auf dem Cube ändern', previousName)?.trim();
+        if (!name || name === previousName) return;
+        button.disabled = true;
+        if (isRoom) roomRenameConfirmations.delete(feedback);
+        feedback.textContent = label + ' wird auf dem Cube gespeichert …';
+        try {
+          const response = await fetch(isRoom ? '/room-name' : '/device-name', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cube: host, name, ...(isRoom
+              ? { roomId: item.id, previousName }
+              : { address: item.address, serial: item.serial }) }),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error);
+          if (isRoom) confirmedRoomNames.set(host, new Map(data.rooms.map(room => [room.id, room.name])));
+          else confirmedDeviceNames.set(host, data.deviceNames);
+          updateRoomNames();
+          feedback.textContent = 'Der Cube hat den neuen Namen bestätigt.';
+          if (isRoom) roomRenameConfirmations.add(feedback);
+        } catch (error) {
+          feedback.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      });
+      return [button, feedback];
+    }
+
+    function errorAcknowledgement(host, device, onResult) {
+      const button = element('button', 'Gerätefehler quittieren');
+      button.type = 'button';
+      button.setAttribute('aria-label', 'Gerätefehler bei ' + deviceName(host, device) + ' quittieren');
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        try {
+          const response = await fetch('/device-configuration', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cube: host, address: device.address, action: 'acknowledge-error' }),
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error);
+          onResult(result.cleared ? 'Gerätefehler quittiert.' : 'Der Cube meldet den Fehler weiterhin.', result.cleared);
+          void loadLive();
+        } catch (error) {
+          onResult(error.message, false);
+        } finally {
+          button.disabled = false;
+        }
+      });
+      return button;
+    }
+
+    function thermostatStatusCheck(host, device, result) {
+      const button = element('button', 'Gerätestatus erneut prüfen');
+      button.type = 'button';
+      button.hidden = true;
+      button.addEventListener('click', async () => {
+        button.disabled = true;
+        result.hidden = false;
+        result.textContent = 'Cube wird erneut ausgelesen …';
+        try {
+          const response = await fetch('/device-configuration', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cube: host, address: device.address, action: 'inspect-status' }),
+          });
+          const status = await response.json();
+          if (!response.ok) throw new Error(status.error);
+          if (status.hasStatus && status.hasConfiguration) {
+            result.textContent = 'Status und Konfiguration sind wieder verfügbar.';
+          } else if (status.hasStatus) {
+            result.textContent = 'Das Thermostat meldet sich. Seine Konfiguration fehlt weiterhin am Cube.';
+          } else {
+            result.textContent = 'Der Cube liefert keinen gültigen Gerätestatus. Prüfe am Thermostat die Batterien und ob das Display reagiert.';
+          }
+          void loadLive();
+        } catch (error) {
+          result.textContent = error.message;
+        } finally {
+          button.disabled = false;
+        }
+      });
+      return button;
+    }
+
+    async function sendDeviceManagement(input) {
+      const response = await fetch('/device-management', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...input, confirmed: true }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      return result;
+    }
+
+    async function changeRoom(button, input) {
+      if (button.disabled) return;
+      const notice = document.querySelector('#device-management-note');
+      const deleting = input.action === 'delete-room';
+      button.disabled = true;
+      notice.hidden = false;
+      notice.textContent = deleting ? 'Raum und Geräte werden entfernt …' : 'Raum wird angelegt …';
+      try {
+        const result = await sendDeviceManagement(input);
+        notice.textContent = deleting
+          ? '„' + input.name + '“ gelöscht. ' + result.removed + ' Gerät(e) entfernt.'
+          : '„' + input.name + '“ wurde angelegt.';
+      } catch (error) {
+        notice.textContent = error.message;
+      } finally {
+        button.disabled = false;
+        void loadLive();
+      }
+    }
+
+    function deleteRoomButton(host, group, members) {
+      const button = element('button', 'Raum löschen');
+      button.type = 'button';
+      button.addEventListener('click', () => {
+        const name = roomName(host, group);
+        const description = members.length ? '\n\nDiese Geräte werden ebenfalls vom Cube entfernt:\n'
+          + members.map(device => '• ' + deviceName(host, device)).join('\n') : '\n\nDer Raum enthält keine Geräte.';
+        if (!window.confirm('Raum „' + name + '“ auf „' + cubeName(host) + '“ löschen?' + description)) return;
+        void changeRoom(button, { cube: host, action: 'delete-room', name, roomId: group.id,
+          members: members.map(device => device.address + '/' + device.serial) });
+      });
+      return button;
+    }
+
+    function wallDisplayEditor(host, device) {
+      const panel = element('form', '');
+      panel.className = 'device-actions';
+      const label = element('label', 'Thermostat-Display ');
+      const picker = element('select', '');
+      picker.add(new Option('Anzeige wählen', ''));
+      picker.required = true;
+      picker.add(new Option('Solltemperatur', 'target'));
+      picker.add(new Option('Isttemperatur', 'actual'));
+      label.append(picker);
+      const button = element('button', 'Anzeige übernehmen');
+      button.type = 'submit';
+      const note = element('p', '');
+      note.setAttribute('role', 'status');
+      let changed = false;
+      picker.addEventListener('change', () => { changed = true; });
+      panel.addEventListener('submit', async event => {
+        event.preventDefault();
+        if (!picker.value) return;
+        button.disabled = picker.disabled = true;
+        note.textContent = 'Anzeige wird am Wandthermostat eingestellt …';
+        try {
+          const result = await sendDeviceManagement({ cube: host, action: 'display', address: device.address,
+            serial: device.serial, sourceRoomId: device.roomId, display: picker.value });
+          changed = !result.confirmed;
+          note.textContent = result.confirmed ? 'Anzeige vom Wandthermostat bestätigt.'
+            : 'Befehl angenommen. Die Anzeige wurde beim Auslesen noch nicht bestätigt.';
+        } catch (error) {
+          note.textContent = error.message;
+        } finally {
+          button.disabled = picker.disabled = false;
+          void loadLive();
+        }
+      });
+      panel.append(label, button, note);
+      return { panel, update: reading => {
+        if (!changed && !picker.disabled && reading?.displayTemperature) picker.value = reading.displayTemperature;
+      } };
+    }
+
+    function deviceManagement(host, device, rooms) {
+      const actions = element('div', '');
+      actions.className = 'device-actions';
+      const target = element('select', '');
+      target.setAttribute('aria-label', 'Zielraum für ' + deviceName(host, device));
+      target.add(new Option('Zielraum wählen', ''));
+      for (const room of orderedRooms(host, rooms).filter(room => room.id !== device.roomId)) {
+        target.add(new Option(roomName(host, room), room.id));
+      }
+      const move = element('button', 'Verschieben');
+      const remove = element('button', 'Vom Cube entfernen');
+      const moveHint = device.typeId === 4 ? 'Falls nötig, den Kontakt nach dem Verschieben einmal schließen und wieder öffnen, damit er seinen Zustand im neuen Raum meldet.' : '';
+      move.type = remove.type = 'button';
+      move.disabled = true;
+      target.addEventListener('change', () => { move.disabled = !target.value; });
+      const message = document.querySelector('#device-management-note');
+      const inline = element('p', '');
+      inline.setAttribute('role', 'status');
+      inline.hidden = true;
+      const faults = element('ul', '');
+      faults.hidden = true;
+      function report(text) {
+        inline.textContent = text;
+        inline.hidden = false;
+        message.textContent = text;
+        message.hidden = false;
+      }
+      let busy = false;
+      async function change(action) {
+        if (busy) return;
+        const name = deviceName(host, device);
+        const destination = rooms.find(room => String(room.id) === target.value);
+        if (action === 'move' && !destination) return;
+        const question = action === 'move'
+          ? '„' + name + '“ nach „' + roomName(host, destination) + '“ verschieben?'
+          : '„' + name + '“ von „' + cubeName(host) + '“ entfernen? Um das Gerät wieder zu verwenden, muss es neu angelernt werden.';
+        if (!window.confirm(action === 'move' && moveHint ? question + '\n\n' + moveHint : question)) return;
+        busy = true;
+        move.disabled = remove.disabled = target.disabled = true;
+        faults.replaceChildren();
+        faults.hidden = true;
+        report('Cube verarbeitet „' + name + '“ …');
+        try {
+          const response = await fetch('/device-management', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cube: host, address: device.address, serial: device.serial,
+              sourceRoomId: device.roomId, action, confirmed: true, ...(destination && action === 'move' ? { roomId: destination.id } : {}) }),
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error);
+          if (result.faults?.length) {
+            report('Verschieben wartet auf die folgenden Geräte.');
+            for (const fault of result.faults) {
+              const row = element('li', fault.roomName + ' · ' + fault.name + ' · Cube meldet Gerätefehler');
+              const notice = element('span', '');
+              if (fault.canAcknowledge) {
+                const button = errorAcknowledgement(host, fault, (text, cleared) => {
+                  notice.textContent = ' · ' + text;
+                  button.hidden = cleared;
+                  if (![...faults.querySelectorAll('button')].some(control => !control.hidden)
+                      && !result.faults.some(item => !item.canAcknowledge)) {
+                    report('Gerätefehler quittiert. Du kannst jetzt erneut auf Verschieben klicken.');
+                  }
+                });
+                row.append(' ', button);
+              }
+              row.append(notice);
+              faults.append(row);
+            }
+            faults.hidden = false;
+            return;
+          }
+          report(result.confirmed
+            ? '„' + name + '“ wurde ' + (action === 'move' ? 'nach „' + result.roomName + '“ verschoben.' + (moveHint ? ' ' + moveHint : '') : 'vom Cube entfernt.')
+            : 'Der Cube hat die Änderung für „' + name + '“ noch nicht bestätigt. Prüfe die Live-Ansicht. Sicherung: ' + result.safetyId);
+        } catch (error) {
+          report(name + ' · ' + error.message);
+        } finally {
+          busy = false;
+          remove.disabled = target.disabled = false;
+          move.disabled = !target.value;
+          void loadLive();
+        }
+      }
+      move.addEventListener('click', () => void change('move'));
+      remove.addEventListener('click', () => void change('remove'));
+      if (target.options.length > 1) actions.append(target, move);
+      actions.append(remove);
+      const panel = element('div', '');
+      panel.append(actions, inline, faults);
+      return panel;
+    }
+
+    function formatStatus(reading, thermostat = false) {
+      if (!reading && !thermostat) return '';
+      reading ??= {};
+      const parts = [];
+      if (thermostat && (!reading.mode || reading.batteryLow == null)) parts.push('Keine gültige Statusmeldung');
+      if (thermostat) parts.push('Soll ' + (temp(reading.targetTemperatureC) ?? '–'),
+        'Ist ' + (temp(reading.actualTemperatureC) ?? '–'));
+      if (reading.mode in modes) parts.unshift(modes[reading.mode]);
+      if (reading.valvePercent != null) parts.push('Ventil ' + reading.valvePercent + ' %');
+      if ('windowOpen' in reading) {
+        parts.push(reading.windowOpen == null ? '▧ Fensterstatus unbekannt'
+          : reading.windowOpen ? '◩ Fenster offen' : '▣ Fenster geschlossen');
+      }
+
+      if (reading.deviceError) parts.push('Cube meldet Gerätefehler');
+      if (reading.linkError) parts.push('Funkverbindungsfehler');
+      return parts.join(' · ');
+    }
+
+    function hasBattery(device) {
+      return [1, 2, 3, 4, 5].includes(device.typeId);
+    }
+
+    function showBatteryStatus(node, readings, room = false) {
+      node.hidden = readings.length === 0;
+      if (node.hidden) return;
+      const low = readings.filter(value => value === true).length;
+      const unknown = readings.filter(value => typeof value !== 'boolean').length;
+      node.dataset.state = low ? 'low' : unknown ? 'unknown' : 'ok';
+      if (room) {
+        node.textContent = low ? low + (low === 1 ? ' Batterie schwach' : ' Batterien schwach')
+          + (unknown ? ' · ' + unknown + ' unbekannt' : '')
+          : unknown ? 'Batteriestatus unbekannt' : 'Alle Batterien OK';
+      } else {
+        node.textContent = low ? 'Batterie schwach' : unknown ? 'Batteriestatus unbekannt' : 'Batterie OK';
+      }
+    }
+
+    function updateStatusRows() {
+      const live = liveCubes[cube.value];
+      const fresh = live?.devices && !live.error && Date.now() - Date.parse(live.checkedAt) < 60_000;
+      const readingFor = device => showLive ? (fresh ? live.devices[device.address] : null) : device.status;
+      for (const { node, device, battery, acknowledge, checkStatus, display } of statusRows.values()) {
+        const value = readingFor(device);
+        const label = formatStatus(value, isThermostat(device));
+        node.textContent = label;
+        node.hidden = !label;
+        if (battery) showBatteryStatus(battery, [value?.batteryLow]);
+        display?.update(value);
+        if (acknowledge) acknowledge.hidden = !value?.deviceError;
+        if (checkStatus) checkStatus.hidden = value?.batteryLow != null
+          && Boolean(live?.configurations?.[device.address]);
+      }
+      for (const { members, metrics, primary, controller } of roomRows) {
+        const heaters = members.filter(isThermostat);
+        const readings = heaters.map(readingFor);
+        const setpoints = [...new Set(readings.map(reading => reading?.targetTemperatureC).filter(value => value != null))]
+          .sort((a, b) => a - b);
+        const roomModes = [...new Set(readings.map(reading => modes[reading?.mode]).filter(Boolean))];
+        const contacts = members.filter(device => device.typeId === 4).map(readingFor);
+        const windows = contacts.map(reading => reading?.windowOpen);
+        metrics.ist.textContent = temp(primary ? readingFor(primary)?.actualTemperatureC : null) ?? '–';
+        metrics.soll.textContent = 'Soll ' + (setpoints.map(temp).join(' / ') || '–');
+        metrics.mode.textContent = roomModes.join(' / ') || 'Modus –';
+        controller?.readings(setpoints, [...new Set(readings.map(reading => reading?.mode).filter(Boolean))],
+          showLive && (fresh || live?.error) ? live : null);
+
+        const open = windows.filter(value => value === true).length;
+        const unknown = windows.some(value => value == null);
+        metrics.window.className = open ? 'open' : windows.length && !unknown ? 'closed' : '';
+        metrics.window.textContent = !windows.length ? 'Ohne Fensterkontakt'
+          : open ? '◩ ' + open + ' offen' : unknown ? '▧ Fenster unbekannt' : '▣ Fenster geschlossen';
+        showBatteryStatus(metrics.battery, members.filter(hasBattery).map(device => readingFor(device)?.batteryLow), true);
+        const errors = members.filter(device => readingFor(device)?.deviceError).length;
+        const contactFault = contacts.some(reading => reading?.linkError);
+        const heatingWhileOpen = open > 0 && heaters.some(device => {
+          const reading = readingFor(device);
+          const limit = device.configuration?.windowOpenC;
+          return limit != null && reading?.valvePercent > 0 && reading.targetTemperatureC > limit;
+        });
+        const warnings = [];
+        if (errors) warnings.push(errors + (errors === 1 ? ' Gerätefehler' : ' Geräte mit Fehler'));
+        if (contactFault) warnings.push('Kontakt meldet Funkfehler');
+        if (heatingWhileOpen) warnings.push('Kontakt offen · Ventil heizt');
+        metrics.error.hidden = !warnings.length;
+        metrics.error.textContent = warnings.join(' · ');
+
+      }
+      for (const refresh of configurationEditors.values()) refresh();
+      for (const refresh of scheduleViews) refresh();
+      liveNote.hidden = !showLive;
+      if (showLive) {
+        const checkedAt = Date.parse(live?.checkedAt);
+        const timestamp = Number.isFinite(checkedAt) ? date.format(new Date(checkedAt)) : null;
+        const issue = live?.error ?? live?.metadataError;
+        const message = issue ? (timestamp ? 'Letzte Live-Abfrage ' + timestamp + ' · ' : '') + issue
+          : fresh ? 'Live-Status vom ' + timestamp + ' · Abfrage alle 30 Sekunden'
+            : timestamp ? 'Keine aktuellen Live-Daten · letzter Versuch ' + timestamp
+              : 'Live-Daten werden geladen …';
+        if (liveNote.textContent !== message) liveNote.textContent = message;
+      }
+    }
+
+    async function loadLive(start = false) {
+      for (const feedback of roomRenameConfirmations) feedback.textContent = '';
+      roomRenameConfirmations.clear();
+      try {
+        liveCubes = (await load(start ? '/live-status?start=1' : '/live-status')).cubes;
+        for (const [host, state] of Object.entries(liveCubes)) {
+          if (state.rooms) confirmedRoomNames.set(host, new Map(state.rooms.map(item => [item.id, item.name])));
+          if (state.deviceNames) confirmedDeviceNames.set(host, state.deviceNames);
+        }
+      } catch {
+        liveCubes = {};
+      }
+      updateLiveInventory();
+      updateStatusRows();
+      updateRoomNames();
+    }
+
+    function updateLiveInventory() {
+      if (!showLive) return;
+      const parts = [];
+      for (const host of cubeHosts) {
+        const live = liveCubes[host];
+        const current = live && Date.now() - Date.parse(live.checkedAt) < 60_000 ? live : {};
+        inventory.cubes[host] = {
+          info: current.info,
+          rooms: current.rooms ?? [],
+          devices: (current.topology ?? []).map(device =>
+            ({ ...device, configuration: current.configurations?.[device.address] })),
+        };
+        schedules.cubes[host] = inventory.cubes[host].devices.flatMap(device => {
+          const week = current.weeks?.[device.address];
+          return week ? [{ address: device.address, name: device.name, week }] : [];
+        });
+        const entry = inventory.cubes[host];
+        parts.push([entry.info, entry.rooms.map(room => room.id),
+          entry.devices.map(device => [device.address,device.roomId,device.typeId,Boolean(device.configuration),Boolean(current.weeks?.[device.address])])]);
+      }
+      const next = JSON.stringify(parts);
+      if (next !== topologyKey) {
+        topologyKey = next;
+        selectCube(true);
+      }
+    }
+
+    function render() {
+      statusRows.clear();
+      configurationEditors.clear();
+      scheduleViews.length = 0;
+      roomRows.length = 0;
+      const current = inventory.cubes[cube.value];
+      cubeInfo.hidden = !current.info;
+      if (current.info) {
+        const { serial, address, firmwareCode } = current.info;
+        cubeInfo.textContent = cubeName(cube.value) + ' · Seriennummer ' + serial + ' · Funkadresse ' + address
+          + ' · Firmware-Code ' + firmwareCode;
+      }
+      const names = new Map(current.rooms.map(item => [item.id, item.name]));
+      const profiles = new Map((schedules.cubes[cube.value] ?? []).map(item => [item.address, item]));
+      const visible = current.devices.filter(device => room.value === '' || String(device.roomId) === room.value);
+      const roomGrid = element('div', '');
+      roomGrid.className = 'room-grid';
+      devices.replaceChildren(element('h2', room.value === '' ? 'Raumübersicht' : (names.get(Number(room.value)) ?? 'Ohne Raum')), roomGrid);
+      const groupNodes = new Map();
+      const primaryByRoom = new Map();
+      const groups = orderedRooms(cube.value, current.rooms).filter(item => room.value === '' || String(item.id) === room.value);
+      const unassigned = visible.filter(device => !names.has(device.roomId));
+      if (unassigned.length) groups.push({ id: 0, name: 'Ohne Raum' });
+      for (const group of groups) {
+        const members = group.id === 0 ? unassigned : visible.filter(device => device.roomId === group.id);
+        const panel = element('section', '');
+        panel.className = 'room-card';
+        const head = element('header', '');
+        head.className = 'room-head';
+        const metricBar = element('div', '');
+        metricBar.className = 'room-metrics';
+        const heaters = members.filter(isThermostat);
+        const primary = group.id === 0 ? undefined : primaryThermostat(heaters);
+        const metrics = Object.fromEntries(['ist', 'soll', 'mode', 'window', 'battery', 'error'].map(key => {
+          const interactive = showLive && primary?.configuration && (key === 'soll' || key === 'mode');
+          const item = element(interactive ? 'button' : 'span', '');
+          item.className = key === 'battery' ? 'battery-status' : 'metric-' + key;
+          if (interactive) item.type = 'button';
+          return [key, item];
+        }));
+        const controller = showLive && primary?.configuration ? roomControl(group, heaters, cube.value, metrics) : null;
+        const currentTemperature = element('div', '');
+        currentTemperature.className = 'room-temperature';
+        const temperatureLabel = element('span', 'Ist-Temperatur');
+        temperatureLabel.className = 'room-temperature-label';
+        currentTemperature.append(temperatureLabel, metrics.ist);
+        const controls = element('div', '');
+        controls.className = 'room-controls';
+        controls.append(currentTemperature, metrics.soll, metrics.mode);
+        const indicators = element('div', '');
+        indicators.className = 'room-health';
+        indicators.append(metrics.window, metrics.battery, metrics.error);
+        metricBar.append(controls, indicators);
+        const heading = element('div', '');
+        heading.className = 'room-titlebar';
+        const title = element('h3', roomName(cube.value, group));
+        heading.append(title);
+        if (showLive && group.id) {
+          const management = element('details', '');
+          management.className = 'room-manage';
+          const remove = deleteRoomButton(cube.value, group, members);
+          remove.classList.add('room-delete');
+          const [rename, feedback] = renameButton(cube.value, group, 'room');
+          management.append(element('summary', 'Raum verwalten'), rename, remove, feedback);
+          heading.append(management);
+        }
+        head.append(heading, metricBar);
+        if (controller) head.append(controller.panel, controller.feedback);
+        panel.append(head);
+        if (primary) primaryByRoom.set(group.id, primary.address);
+        const list = element('div', '');
+        list.className = 'room-devices';
+        if (!members.length) list.append(element('p', 'Keine Geräte zugeordnet.'));
+        const disclosure = element('details', '');
+        disclosure.className = 'device-disclosure';
+        disclosure.open = room.value !== '';
+        disclosure.append(element('summary', 'Geräte anzeigen (' + members.length + ')'), list);
+        const sections = element('details', '');
+        sections.className = 'room-section-group';
+        sections.open = devices.dataset.roomDesign !== 'focus';
+        sections.append(element('summary', 'Wochenprogramm, Konfiguration und Geräte'), disclosure);
+        panel.append(sections);
+        groupNodes.set(group.id, { list, disclosure });
+        roomRows.push({ members, metrics, primary, group, title, controller, panel });
+        roomGrid.append(panel);
+      }
+      const activeDevices = new Map((active?.inventory.cubes[cube.value]?.devices ?? [])
+        .map(device => [device.address, device]));
+      const activeProfiles = new Map((active?.schedules.cubes[cube.value] ?? []).map(item => [item.address, item]));
+      let statusChanges = 0;
+      let programChanges = 0;
+      let configurationChanges = 0;
+      let missing = 0;
+      function position(device) {
+        if (primaryByRoom.get(device.roomId) === device.address) return 0;
+        if (isThermostat(device)) return 1;
+        if (device.typeId === 4) return 2;
+        return 3;
+      }
+      for (const device of visible.sort((a, b) => position(a) - position(b))) {
+        const card = element('article', '');
+        const deviceTitle = element('h4', deviceName(cube.value, device));
+        card.append(deviceTitle, element('p', device.type));
+        if (showLive) card.append(...renameButton(cube.value, device, 'device'),
+          deviceManagement(cube.value, device, current.rooms));
+        const primaryAddress = primaryByRoom.get(device.roomId);
+        const isPrimary = primaryAddress === device.address;
+        const showDetails = !primaryAddress || isPrimary || !isThermostat(device);
+        if (isPrimary) {
+          const badge = element('span', 'Hauptgerät');
+          badge.className = 'primary-device';
+          card.append(badge);
+        }
+        const reading = element('p', '');
+        card.append(reading);
+        const battery = hasBattery(device) ? element('span', '') : null;
+        if (battery) {
+          battery.className = 'battery-status';
+          card.append(battery);
+        }
+        let acknowledge;
+        let checkStatus;
+        if (showLive && isThermostat(device)) {
+          const result = element('p', '');
+          result.setAttribute('role', 'status');
+          result.hidden = true;
+          acknowledge = errorAcknowledgement(cube.value, device, (text, cleared) => {
+            result.textContent = text;
+            result.hidden = false;
+            if (cleared) acknowledge.hidden = true;
+          });
+          acknowledge.hidden = true;
+          checkStatus = thermostatStatusCheck(cube.value, device, result);
+          card.append(acknowledge, checkStatus, result);
+        }
+        const display = showLive && device.typeId === 3 ? wallDisplayEditor(cube.value, device) : null;
+        if (display) card.append(display.panel);
+        statusRows.set(device.address, { node: reading, device, battery, acknowledge, checkStatus, display, title: deviceTitle });
+        const sourceRoom = current.rooms.find(item => item.id === device.roomId);
+        const { list: deviceList, disclosure } = groupNodes.get(sourceRoom?.id ?? 0) ?? {};
+        const options = [];
+        const roomMembers = showLive && sourceRoom
+          ? visible.filter(member => member.roomId === sourceRoom.id && isThermostat(member)) : [device];
+        const config = showLive && sourceRoom
+          ? isPrimary && roomConfiguration(roomMembers.map(member => member.configuration))
+          : device.configuration;
+        if (config) {
+          const details = element('details', '');
+          const summary = element('summary', 'Gerätekonfiguration');
+          if (sourceRoom && !showLive) {
+            const name = element('span', deviceName(cube.value, device));
+            summary.append(' · ', name);
+            statusRows.get(device.address).configurationName = name;
+          }
+          details.append(summary);
+          if (showLive) {
+            details.append(configurationEditor(device, cube.value, config, details, roomMembers, sourceRoom?.id));
+          } else {
+            const terms = element('dl', '');
+            const settings = [
+              ['Komfort', temp(config.comfortC)], ['Eco', temp(config.ecoC)],
+              ['Sollwertgrenzen', temp(config.minSetpointC) + ' bis ' + temp(config.maxSetpointC)],
+            ];
+            if (config.temperatureOffsetC != null) {
+              settings.push(
+                ['Temperaturkorrektur', temp(config.temperatureOffsetC)],
+                ['Fenster offen', temp(config.windowOpenC) + ' für ' + config.windowOpenMinutes + ' min'],
+                ['Ventilöffnung maximal', config.maxValvePercent + ' %'],
+                ['Ventil-Offset', config.valveOffsetPercent + ' %'],
+              );
+              if (config.descalingDay && config.descalingHour < 24) {
+                settings.push(['Entkalkung', config.descalingDay + ', '
+                  + String(config.descalingHour).padStart(2, '0') + ':00']);
+              }
+            }
+            for (const [label, value] of settings) terms.append(element('dt', label), element('dd', value));
+            details.append(terms);
+          }
+          options.push(details);
+        }
+        const profile = profiles.get(device.address);
+        const fallback = showLive && isPrimary && !profile?.week
+          ? roomMembers.find(member => member.address !== device.address && profiles.get(member.address)?.week)
+          : undefined;
+        const shownProfile = fallback ? profiles.get(fallback.address) : profile;
+        if (shownProfile?.week && showDetails) {
+          const details = element('details', '');
+          const heading = element('summary', 'Wochenprogramm'
+            + (sourceRoom && !isPrimary ? ' · ' + deviceName(cube.value, device) : ''));
+          details.append(heading);
+          const incomplete = showLive && sourceRoom && roomMembers.some(member => !profiles.get(member.address)?.week);
+          if (fallback) details.append(element('p',
+            'Am Hauptgerät fehlt der Wochenplan. Angezeigt wird der Live-Plan von ' + deviceName(cube.value, fallback) + '.'));
+          if (incomplete) details.append(element('p',
+            'Bearbeiten ist möglich, sobald der Cube die Wochenpläne aller Thermostate im Raum liefert.'));
+          const terms = element('dl', '');
+          const host = cube.value;
+          let shownWeek;
+          function showWeek() {
+            const live = liveCubes[host];
+            const liveWeek = showLive && !live?.error && Date.now() - Date.parse(live?.checkedAt) < 60_000
+              ? live.weeks?.[shownProfile.address] : null;
+
+            const week = showLive ? liveWeek : shownProfile.week;
+            details.hidden = !week;
+            if (!week) return;
+            if (JSON.stringify(week) === shownWeek) return;
+            shownWeek = JSON.stringify(week);
+            terms.replaceChildren();
+            for (const day of weekdays) {
+              const list = element('ul', '');
+              for (const period of week[day]) {
+                list.append(element('li', period.from + '–' + period.until + ' · '
+                  + temperature.format(period.temperatureC) + ' °C'));
+              }
+              const definition = element('dd', '');
+              definition.append(list);
+              terms.append(element('dt', day), definition);
+            }
+          }
+          showWeek();
+          if (showLive) scheduleViews.push(showWeek);
+          details.append(terms);
+          if (showLive && sourceRoom && !incomplete) details.append(scheduleEditor(profile, cube.value, sourceRoom, details));
+          options.unshift(details);
+        } else if (showDetails && (profile?.error || (showLive && isPrimary))) {
+          const details = element('details', '');
+          details.append(element('summary', 'Wochenprogramm'), element('p', profile?.error
+            ?? 'Der Cube liefert derzeit keinen Wochenplan für die Thermostate dieses Raums.'));
+          options.unshift(details);
+        }
+        if (active) {
+          const currentDevice = activeDevices.get(device.address);
+          if (!currentDevice) {
+            missing++;
+            card.append(element('p', 'Gerät fehlt in der Vergleichssicherung.'));
+          } else {
+            const old = readings(device);
+            const latest = readings(currentDevice);
+            const changes = [...new Set([...Object.keys(old), ...Object.keys(latest)])]
+              .filter(key => (old[key] ?? null) !== (latest[key] ?? null))
+              .map(key => key + ' ' + (old[key] ?? 'unbekannt') + ' → ' + (latest[key] ?? 'unbekannt'));
+            if (JSON.stringify(device.configuration ?? null) !== JSON.stringify(currentDevice.configuration ?? null)) {
+              configurationChanges++;
+              changes.push('Gerätekonfiguration geändert');
+            }
+            const activeWeek = activeProfiles.get(device.address)?.week;
+            const changedDays = weekdays.filter(day =>
+              JSON.stringify(profile?.week?.[day]) !== JSON.stringify(activeWeek?.[day]));
+            if (changes.length) statusChanges++;
+            if (changedDays.length) {
+              programChanges++;
+              changes.push('Wochenprogramm geändert · ' + changedDays.join(', '));
+            }
+            if (changes.length) {
+              const details = element('details', '');
+              details.append(element('summary', 'Unterschiede zur Vergleichssicherung'));
+              const list = element('ul', '');
+              for (const change of changes) list.append(element('li', change));
+              details.append(list);
+              card.append(details);
+            }
+          }
+        }
+        for (const option of options) {
+          if (sourceRoom && disclosure) {
+            option.classList.add('room-option');
+            disclosure.before(option);
+          } else {
+            card.append(option);
+          }
+        }
+        deviceList?.append(card);
+      }
+      updateStatusRows();
+      updateRoomNames();
+      comparison.hidden = !active;
+      if (active) {
+        comparison.textContent = 'Vergleich mit der Sicherung vom '
+          + date.format(new Date(active.inventory.captured_at))
+          + ' · Status bei ' + statusChanges + ' geändert · Wochenprogramm bei ' + programChanges
+          + ' geändert · Konfiguration bei ' + configurationChanges + ' geändert'
+          + (missing ? ' · ' + missing + ' fehlen in der Vergleichssicherung' : '');
+      }
+    }
+
+    function selectCube(preserve = false) {
+      if (preserve !== true) closeOrderEditor();
+      const previousRoom = preserve === true ? room.value : '';
+      const current = inventory.cubes[cube.value];
+      room.replaceChildren(new Option('Alle Räume', ''));
+      for (const item of orderedRooms(cube.value, current.rooms)) room.add(new Option(item.name, item.id));
+      if (current.devices.some(device => !current.rooms.some(item => item.id === device.roomId))) {
+        room.add(new Option('Ohne Raum', '0'));
+      }
+      if ([...room.options].some(option => option.value === previousRoom)) room.value = previousRoom;
+      render();
+      updateRoomOrder();
+    }
+
+    const aliases = { '192.0.2.183': 'Cube 1', '192.0.2.184': 'Cube 2' };
+    const onlineNames = location.protocol !== 'file:';
+    let sharedNames = {};
+    function localCubeName(ip) {
+      try { return localStorage.getItem('max-cube-name:' + ip); } catch { return null; }
+    }
+    function cubeName(ip) {
+      return sharedNames[ip] || (!onlineNames && localCubeName(ip)) || aliases[ip] || 'MAX! Cube';
+    }
+    async function saveCubeName(ip, name, onlyIfMissing = false) {
+      const response = await fetch('/cube-names', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cube: ip, name, onlyIfMissing }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      return data;
+    }
+    function updateNameLabels() {
+      for (const option of cube.options) {
+        option.textContent = cubeName(option.value) + ' · ' + option.value;
+      }
+      const info = inventory.cubes[cube.value]?.info;
+      if (info) {
+        cubeInfo.textContent = cubeName(cube.value) + ' · Seriennummer ' + info.serial
+          + ' · Funkadresse ' + info.address + ' · Firmware-Code ' + info.firmwareCode;
+      }
+    }
+    if (onlineNames) {
+      try {
+        sharedNames = await load('/cube-names');
+        for (const ip of Object.keys(inventory.cubes)) {
+          const local = localCubeName(ip);
+          if (local && !sharedNames[ip]) sharedNames = await saveCubeName(ip, local, true);
+        }
+      } catch (error) {
+        console.error(error);
+      }
+      setInterval(async () => {
+        try {
+          sharedNames = await load('/cube-names');
+          updateNameLabels();
+        } catch {}
+      }, 5000);
+    }
+    for (const ip of Object.keys(inventory.cubes)) cube.add(new Option(cubeName(ip) + ' · ' + ip, ip));
+    const renameCube = document.querySelector('#rename-cube');
+    renameCube.addEventListener('click', async () => {
+      const ip = cube.value;
+      const name = window.prompt('Anzeigename für ' + ip, cubeName(ip))?.trim();
+      if (!name) return;
+      const label = name.slice(0, 50);
+      renameCube.disabled = true;
+      try {
+        if (onlineNames) sharedNames = await saveCubeName(ip, label);
+        else {
+          try { localStorage.setItem('max-cube-name:' + ip, label); } catch {}
+          aliases[ip] = label;
+        }
+        updateNameLabels();
+      } catch (error) {
+        window.alert(error.message);
+      } finally {
+        renameCube.disabled = false;
+      }
+    });
+    if (showLive) {
+      try { roomOrders = await load('/room-order'); } catch {}
+      setInterval(async () => {
+        try {
+          roomOrders = await load('/room-order');
+          updateRoomOrder();
+        } catch {}
+      }, 5000);
+    }
+    selectCube();
+    cube.disabled = room.disabled = false;
+    cube.addEventListener('change', selectCube);
+    room.addEventListener('change', render);
+    function restoreRadioText(radio, limits) {
+      const remaining = Math.max(0, (100 - radio.duty) * limits.secondsPerHour / 100);
+      return 'Funkbudget ' + radio.duty + ' % belegt · rechnerisch etwa ' + temperature.format(remaining)
+        + ' s Sendezeit übrig · ' + radio.slots + ' freie Warteschlangenplätze'
+        + (radio.checkedAt ? ' · gemessen ' + date.format(new Date(radio.checkedAt)) : '');
+    }
+
+    function showBackupTab() {
+      const panel = document.querySelector('#cube-backups');
+      panel.hidden = false;
+      for (const host of cubeHosts) {
+        const card = element('article', '');
+        const title = element('h2', cubeName(host) + ' · ' + host);
+        const actions = element('div', '');
+        actions.className = 'backup-actions';
+        const picker = element('select', '');
+        picker.setAttribute('aria-label', 'Sicherung für ' + cubeName(host));
+        const scope = element('select', '');
+        scope.setAttribute('aria-label', 'Wiederherstellungsumfang');
+        let backupsById = new Map();
+        function updateScope(previous = '') {
+          const backup = backupsById.get(picker.value);
+          scope.replaceChildren();
+          if (backup?.roomId == null) scope.add(new Option('Ganzer Cube', ''));
+          for (const room of backup?.roomOptions ?? []) {
+            scope.add(new Option(room.name, room.id));
+          }
+          if ([...scope.options].some(option => option.value === previous)) scope.value = previous;
+        }
+        const weeksOnly = element('input', '');
+        weeksOnly.type = 'checkbox';
+        const weeksOnlyLabel = element('label', '');
+        weeksOnlyLabel.append(weeksOnly, ' Nur Wochenpläne');
+        const capture = element('button', 'Cube sichern');
+        const preview = element('button', 'Wiederherstellung prüfen');
+        const restore = element('button', 'Auf diesen Cube zurückspielen');
+        const cancel = element('button', 'Wiederherstellung abbrechen');
+        cancel.hidden = true;
+        const progress = element('p', '');
+        progress.hidden = true;
+        progress.setAttribute('role', 'status');
+        const radioStatus = element('p', '');
+        const radioInfo = element('details', '');
+        radioInfo.hidden = true;
+        const radioHeading = element('summary', 'Funkbudget und Warteschlange');
+        const radioExplanation = element('p', '');
+        radioInfo.append(radioHeading, radioExplanation);
+        function showRadio(radio, limits, nextCheckAt) {
+          radioInfo.hidden = !radio;
+          radioStatus.hidden = !radio;
+          if (!radio) return;
+          radioStatus.textContent = restoreRadioText(radio, limits)
+            + (nextCheckAt ? ' · nächste Prüfung ab ' + date.format(new Date(nextCheckAt)) : '');
+          radioExplanation.textContent = 'Das stündliche Funkbudget entspricht rund ' + limits.secondsPerHour
+            + ' Sekunden Sendezeit. Die freien Warteschlangenplätze zeigen, wie viele weitere Befehle der Cube puffern kann. '
+            + 'MAX! Manager sendet ab ' + limits.pauseDuty + ' % belegtem Funkbudget oder bei weniger als '
+            + limits.minSlots + ' freien Plätzen keine neue Etappe. Der Cube meldet keinen Zeitpunkt, '
+            + 'zu dem Funkzeit oder Warteschlangenplätze wieder verfügbar sind.';
+        }
+        showRadio(null);
+        const jobDetails = element('details', '');
+        jobDetails.hidden = true;
+        const jobHeading = element('summary', 'Details zur letzten Wiederherstellung');
+        const jobSource = element('p', '');
+        jobSource.hidden = true;
+        const jobResult = element('p', '');
+        jobResult.hidden = true;
+        const jobItems = element('ul', '');
+        jobDetails.append(jobHeading, jobSource, jobResult, jobItems);
+        const download = element('button', 'JSON herunterladen');
+        download.type = 'button';
+        const archive = element('a', 'Archivstand ansehen');
+        const enrollment = element('button', 'Geräte aus dieser Sicherung anlernen');
+        enrollment.type = 'button';
+        const actionHelp = element('details', '');
+        actionHelp.className = 'backup-action-help';
+        const descriptions = element('dl', '');
+        const downloadHelp = element('dd', 'Lädt die ausgewählte Cube-Sicherung als JSON-Datei auf dieses Gerät. '
+          + 'Sie enthält die gesicherten Räume, Geräte und Konfigurationen einschließlich Wochenplänen. '
+          + 'Zum Zurückspielen wähle die Sicherung in der Liste oben aus.');
+        const enrollmentHelp = element('dd', 'Öffnet die Ersteinrichtung für diesen Cube. Beim Anlernen schlägt MAX! Manager '
+          + 'für wiedererkannte Geräte den gesicherten Namen und Raum vor. Du kannst einen anderen Raum wählen oder einen neuen anlegen. '
+          + 'Das Anlernfenster startet erst mit „Anlernen starten“. Für Geräteeinstellungen und Wochenpläne nutze anschließend die Wiederherstellung.');
+        downloadHelp.id = 'backup-download-help-' + host;
+        enrollmentHelp.id = 'backup-enrollment-help-' + host;
+        download.setAttribute('aria-describedby', downloadHelp.id);
+        enrollment.setAttribute('aria-describedby', enrollmentHelp.id);
+        descriptions.append(element('dt', download.textContent), downloadHelp,
+          element('dt', enrollment.textContent), enrollmentHelp);
+        actionHelp.append(element('summary', 'Info zu Download und Anlernen'), descriptions);
+        const remove = element('button', 'Sicherung löschen');
+        remove.type = 'button';
+        const feedback = element('p', '');
+        feedback.setAttribute('role', 'status');
+        const summary = element('ul', '');
+        let plan;
+        let job;
+        let busy = false;
+        function controls() {
+          capture.disabled = picker.disabled = busy;
+          scope.disabled = weeksOnly.disabled = busy || !picker.value;
+          preview.disabled = busy || !picker.value;
+          restore.disabled = busy || !plan || Boolean(job?.active);
+          cancel.hidden = !job?.active;
+          cancel.disabled = busy;
+          download.disabled = enrollment.disabled = busy || !picker.value;
+          archive.hidden = !picker.value || picker.value.startsWith('b-');
+          remove.disabled = busy || !picker.value.startsWith('b-') || (job?.active && job.backupId === picker.value);
+          remove.title = picker.value && !picker.value.startsWith('b-') ? 'Gemeinsame Archivstände sind schreibgeschützt.' : '';
+          if (picker.value) {
+            archive.href = '/?tab=backup&snapshot=' + encodeURIComponent(picker.value);
+          }
+        }
+        async function request(input, statusOnly = false) {
+          const url = '/cube-backup?cube=' + encodeURIComponent(host) + (statusOnly ? '&job=1' : '');
+          const response = await fetch(url, input && {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+          });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.error);
+          return result;
+        }
+        async function list(selectedId) {
+          const { backups } = await request();
+          backupsById = new Map(backups.map(backup => [backup.id, backup]));
+          picker.replaceChildren(new Option('Sicherung auswählen', ''));
+          for (const backup of backups) {
+            picker.add(new Option(date.format(new Date(backup.capturedAt)) + ' · ' + backup.reason
+              + ' · ' + backup.devices + ' Geräte', backup.id));
+          }
+          if (selectedId) picker.value = selectedId;
+          updateScope(scope.value);
+          if (!backups.length) feedback.textContent = 'Für diesen Cube gibt es noch keine Sicherung.';
+        }
+        function run(action) {
+          return async () => {
+            if (busy) return;
+            busy = true; controls();
+            try { await action(); }
+            catch (error) { feedback.textContent = error.message; }
+            finally { busy = false; controls(); }
+          };
+        }
+        picker.addEventListener('change', () => {
+          updateScope();
+          resetPreview();
+        });
+        function resetPreview() {
+          plan = undefined;
+          if (!job?.active) showRadio(null);
+          feedback.textContent = '';
+          summary.replaceChildren();
+          controls();
+        }
+        scope.addEventListener('change', resetPreview);
+        weeksOnly.addEventListener('change', resetPreview);
+        capture.addEventListener('click', run(async () => {
+          plan = undefined;
+          summary.replaceChildren();
+          feedback.textContent = 'Cube wird ausgelesen …';
+          const { backup } = await request({ action: 'capture' });
+          await list(backup.id);
+          feedback.textContent = 'Sicherung gespeichert.';
+        }));
+        remove.addEventListener('click', run(async () => {
+          const selected = backupsById.get(picker.value);
+          if (!selected?.id.startsWith('b-')) return;
+          const when = date.format(new Date(selected.capturedAt));
+          if (!window.confirm('Sicherung von ' + cubeName(host) + ' (' + host + ') vom ' + when + ' endgültig löschen?')) return;
+          resetPreview();
+          await request({ action: 'delete', id: selected.id, confirmed: true });
+          await list();
+          feedback.textContent = 'Sicherung vom ' + when + ' gelöscht.';
+        }));
+        preview.addEventListener('click', run(async () => {
+          plan = undefined;
+          summary.replaceChildren();
+          feedback.textContent = 'Sicherung wird mit dem Cube verglichen …';
+          const roomId = scope.value ? Number(scope.value) : null;
+          const data = await request({ action: 'preview', id: picker.value, roomId, weeksOnly: weeksOnly.checked });
+          const { names, configurations, weeks, radio, radioBlocked, radioLimits, skipped, mappings } = data.preview;
+          if (!job?.active) showRadio(radio, radioLimits);
+          for (const mapping of mappings) if (mapping.saved !== mapping.live || mapping.savedRoomId !== mapping.roomId) {
+            summary.append(element('li', mapping.saved + ' → ' + mapping.live + ' (Raum-ID ' + mapping.roomId + ')'));
+          }
+          for (const item of skipped) summary.append(element('li', item.name + ' · ' + item.message));
+          if (names) summary.append(element('li', 'Raum- und Gerätenamen'));
+          if (configurations) summary.append(element('li', configurations + ' Thermostat-Konfiguration(en)'));
+          for (const week of weeks) summary.append(element('li', week.name + ' · ' + week.days.join(', ')));
+          if (names || configurations || weeks.length) plan = { id: picker.value, roomId, weeksOnly: weeksOnly.checked, token: data.token };
+          feedback.textContent = plan ? radioBlocked
+            ? 'Der Auftrag kann gestartet werden und wartet automatisch auf ausreichende Funkreserve.'
+            : 'Die Vorschau zeigt die Änderungen und die übersprungenen Daten.'
+            : skipped.length ? 'Für die aktuelle Zuordnung sind keine weiteren Änderungen möglich.'
+              : 'Der Cube entspricht bereits der Sicherung.';
+        }));
+        function showJob(current) {
+          const wasActive = job?.active;
+          job = current;
+          progress.hidden = !job?.active;
+          jobDetails.hidden = !job;
+          if (!job) return;
+          const { active, total, pending, skipped, message, radio, radioLimits, nextCheckAt } = job;
+          const result = (total - pending.length) + ' von ' + total + ' Änderungen bestätigt. ' + message;
+          if (wasActive && !active) jobDetails.open = false;
+          jobHeading.textContent = active ? 'Details zur laufenden Wiederherstellung' : 'Details zur letzten Wiederherstellung';
+          const backup = backupsById.get(job.backupId);
+          jobSource.hidden = active || !backup;
+          if (backup) jobSource.textContent = 'Sicherung vom ' + date.format(new Date(backup.capturedAt));
+          jobResult.hidden = active;
+          if (active) {
+            if (progress.textContent !== result) progress.textContent = result;
+            showRadio(radio, radioLimits, nextCheckAt);
+          } else {
+            jobResult.textContent = result;
+            if (wasActive && !plan) showRadio(null);
+          }
+          jobItems.replaceChildren(
+            ...pending.map(name => element('li', (active ? 'Offen · ' : 'Nicht bestätigt · ') + name)),
+            ...skipped.map(item => element('li', 'Übersprungen · ' + item.name + ' · '
+              + item.message.replace(/ Diese Tage werden übersprungen\.$/, ''))));
+          jobItems.hidden = !jobItems.children.length;
+          jobDetails.hidden = active && jobItems.hidden;
+          controls();
+        }
+        let statusRequest = false;
+        async function refreshJob() {
+          if (busy || statusRequest) return;
+          statusRequest = true;
+          try {
+            const { job: current } = await request(undefined, true);
+            if (!busy) showJob(current);
+          } catch { /* The next status request will reconnect. */ }
+          finally { statusRequest = false; }
+        }
+        restore.addEventListener('click', run(async () => {
+          if (!plan) return;
+          const input = plan;
+          plan = undefined;
+          summary.replaceChildren();
+          feedback.textContent = 'Aktueller Stand wird gesichert …';
+          const { job: current } = await request({ ...input, action: 'restore' });
+          feedback.textContent = '';
+          showJob(current);
+          await list(input.id);
+        }));
+        cancel.addEventListener('click', run(async () => {
+          const { job: current } = await request({ action: 'cancel-restore' });
+          feedback.textContent = '';
+          showJob(current);
+        }));
+        download.addEventListener('click', () => {
+          if (picker.value) location.assign('/cube-backup?' + new URLSearchParams({ cube: host, id: picker.value }));
+        });
+        enrollment.addEventListener('click', () => {
+          if (picker.value) location.assign('/?' + new URLSearchParams({
+            tab: 'setup', cube: host, enrollmentBackup: picker.value,
+          }));
+        });
+        actions.append(capture, picker, scope, weeksOnlyLabel, preview, restore, cancel, download, archive, enrollment, remove);
+        card.append(title, actions, actionHelp, feedback, summary, progress, radioStatus, radioInfo, jobDetails);
+        panel.append(card);
+        void run(() => list())().then(refreshJob);
+        setInterval(refreshJob, 5000);
+      }
+    }
+
+    function showSetup() {
+      const panel = document.querySelector('#cube-setup');
+      panel.hidden = false;
+      const card = element('article', '');
+      const form = element('form', '');
+      const cubeLabel = element('label', 'Cube ');
+      const host = element('select', '');
+      for (const ip of cubeHosts) host.add(new Option(cubeName(ip) + ' · ' + ip, ip));
+      const backupHost = page.searchParams.get('cube');
+      const enrollmentBackup = cubeHosts.includes(backupHost) ? page.searchParams.get('enrollmentBackup') : null;
+      host.value = enrollmentBackup ? backupHost : cubeHosts.includes('192.0.2.183') ? '192.0.2.183' : cubeHosts[0];
+      cubeLabel.append(host);
+      const zoneLabel = element('label', 'Zeitzone ');
+      const zone = element('select', '');
+      zone.add(new Option('Europe/Berlin (MEZ)', 'Europe/Berlin'));
+      zone.add(new Option('UTC', 'UTC'));
+      zoneLabel.append(zone);
+      const automatic = element('input', '');
+      automatic.type = 'checkbox';
+      automatic.checked = true;
+      const daylight = element('label', '');
+      daylight.append(automatic, ' Automatische Sommerzeit');
+      const read = element('button', 'Vom Cube auslesen');
+      read.type = 'button';
+      const apply = element('button', 'Auf Cube übernehmen');
+      apply.type = 'submit';
+      const feedback = element('p', '');
+      feedback.setAttribute('role', 'status');
+      const clockText = clock => clock ? clock.slice(0, 3).reverse().map(v => String(v).padStart(2, '0')).join('.')
+        + ' ' + clock.slice(3).map(v => String(v).padStart(2, '0')).join(':') : 'nicht verfügbar';
+      function updateAutomatic() {
+        automatic.disabled = zone.value === 'UTC';
+      }
+      zone.addEventListener('change', updateAutomatic);
+      host.addEventListener('change', () => { feedback.textContent = ''; });
+      async function run(action) {
+        const payload = { action, cube: host.value, zone: zone.value,
+          automatic: zone.value !== 'UTC' && automatic.checked };
+        host.disabled = zone.disabled = automatic.disabled = read.disabled = apply.disabled = true;
+        feedback.textContent = action === 'read' ? 'Cube-Uhr wird ausgelesen …' : 'Uhr und Zeitzone werden geschrieben und geprüft …';
+        try {
+          const response = await fetch('/cube-clock', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error);
+          if (action === 'read') {
+            if (data.zone) {
+              zone.value = data.zone;
+              automatic.checked = data.automatic;
+            }
+            feedback.textContent = 'Cube-Uhr: ' + clockText(data.clock)
+              + (data.zone ? ' · ' + data.zone + ' · Sommerzeit-Automatik ' + (data.automatic ? 'an' : 'aus')
+                : ' · Zeitzone noch unbekannt');
+          } else {
+            feedback.textContent = data.zoneConfirmed && data.clockConfirmed
+              ? 'Zeitzone und Uhrzeit bestätigt · ' + clockText(data.clock)
+              : 'Antwort erhalten · Zeitzone ' + (data.zoneConfirmed ? 'bestätigt' : 'unbestätigt')
+                + ' · Cube-Uhr ' + clockText(data.clock);
+          }
+        } catch (error) {
+          feedback.textContent = error.message;
+        } finally {
+          host.disabled = zone.disabled = read.disabled = apply.disabled = false;
+          updateAutomatic();
+        }
+      }
+      read.addEventListener('click', () => run('read'));
+      form.addEventListener('submit', event => { event.preventDefault(); void run('apply'); });
+      form.append(cubeLabel, zoneLabel, daylight, ' ', read, ' ', apply);
+      card.append(form, feedback);
+      panel.append(card);
+
+      const enrollment = element('article', '');
+      enrollment.append(element('h2', 'MAX!-Gerät anlernen'));
+      enrollment.append(element('p', 'Starte das 60-Sekunden-Anlernfenster und aktiviere den Anlernmodus am gewünschten Gerät.'));
+      const inspect = element('button', 'Unzugeordnete Geräte prüfen');
+      const start = element('button', 'Anlernen starten');
+      const result = element('p', '');
+      result.setAttribute('role', 'status');
+      const assignment = element('form', '');
+      assignment.hidden = true;
+      const deviceLabel = element('label', 'Gerät ');
+      const device = element('select', '');
+      deviceLabel.append(device);
+      const targetLabel = element('label', 'Zielraum ');
+      const target = element('select', '');
+      target.required = true;
+      targetLabel.append(target);
+      const customLabel = element('label', 'Neuer Raumname ');
+      customLabel.hidden = true;
+      const custom = element('input', '');
+      custom.maxLength = 50;
+      custom.disabled = true;
+      customLabel.append(custom);
+      const confirm = element('button', 'Gerät dem Raum zuordnen');
+      confirm.type = 'submit';
+      assignment.append(deviceLabel, targetLabel, customLabel, ' ', confirm);
+      let choices = { rooms: [], devices: [] };
+      function showCustom() {
+        customLabel.hidden = target.value !== 'new';
+        custom.required = !customLabel.hidden;
+        custom.disabled = customLabel.hidden;
+      }
+      function showTargets() {
+        const selected = choices.devices.find(item => item.address === device.value);
+        target.replaceChildren(new Option('Raum auswählen', ''));
+        if (selected?.suggested?.create) {
+          target.add(new Option('Vorschlag: ' + selected.suggested.name + ' anlegen', 'suggested'));
+        }
+        for (const room of choices.rooms) {
+          target.add(new Option((room.id === selected?.suggested?.id && !selected.suggested.create ? 'Vorschlag: ' : '')
+            + room.name, String(room.id)));
+        }
+        target.add(new Option('Neuen Raum anlegen …', 'new'));
+        target.value = selected?.suggested ? (selected.suggested.create ? 'suggested' : String(selected.suggested.id)) : '';
+        custom.value = '';
+        showCustom();
+      }
+      function showDevices() {
+        device.replaceChildren();
+        for (const item of choices.devices) device.add(new Option(item.name + ' · ' + item.serial, item.address));
+        if (choices.detected) device.value = choices.detected;
+        assignment.hidden = !choices.devices.length;
+        showTargets();
+      }
+      async function pairing(action, extra = {}) {
+        const payload = { cube: host.value, action, ...extra,
+          ...(host.value === backupHost && enrollmentBackup ? { backupId: enrollmentBackup } : {}) };
+        host.disabled = read.disabled = apply.disabled = inspect.disabled = start.disabled = confirm.disabled = true;
+        device.disabled = target.disabled = custom.disabled = true;
+        result.textContent = action === 'detect' ? 'Jetzt den Anlernmodus am gewünschten Gerät aktivieren …'
+          : action === 'assign' ? 'Raumzuordnung wird geschrieben und geprüft …' : 'Cube wird geprüft …';
+        try {
+          const response = await fetch('/device-enrollment', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+          });
+          const data = await response.json();
+          if (!response.ok) throw new Error(data.error);
+          if (action === 'assign') {
+            choices.devices = choices.devices.filter(item => item.address !== extra.address);
+            if (!choices.rooms.some(room => room.id === data.roomId)) choices.rooms.push({ id: data.roomId, name: data.roomName });
+            choices.detected = undefined;
+            showDevices();
+            result.textContent = 'Zuordnung zu „' + data.roomName + '“ vom Cube bestätigt.';
+          } else {
+            choices = data;
+            showDevices();
+            result.textContent = data.devices.length ? 'Wähle den Zielraum für das erkannte Gerät.'
+              : action === 'detect' ? 'Kein neues Gerät zurückgelesen.' : 'Keine unzugeordneten Geräte vorhanden.';
+          }
+        } catch (error) {
+          result.textContent = error.message;
+        } finally {
+          host.disabled = read.disabled = apply.disabled = inspect.disabled = start.disabled = confirm.disabled = false;
+          device.disabled = target.disabled = false;
+          showCustom();
+        }
+      }
+      device.addEventListener('change', showTargets);
+      target.addEventListener('change', showCustom);
+      host.addEventListener('change', () => {
+        choices = { rooms: [], devices: [] };
+        showDevices();
+        result.textContent = '';
+      });
+      inspect.addEventListener('click', () => pairing('inspect'));
+      start.addEventListener('click', () => pairing('detect'));
+      assignment.addEventListener('submit', event => {
+        event.preventDefault();
+        const selected = choices.devices.find(item => item.address === device.value);
+        if (!selected || !target.value) return;
+        const scope = target.value === 'new' ? { newRoom: custom.value }
+          : target.value === 'suggested' ? { newRoom: selected.suggested.name }
+            : { roomId: Number(target.value) };
+        void pairing('assign', { address: selected.address, serial: selected.serial, ...scope });
+      });
+      enrollment.append(inspect, ' ', start, result, assignment);
+      if (enrollmentBackup) enrollment.prepend(element('p',
+        'Die ausgewählte Sicherung wird für die Raum- und Gerätenamen auf „' + cubeName(backupHost) + '“ verwendet.'));
+      panel.append(enrollment);
+    }
+
+    if (setupTab) showSetup();
+    if (backupTab && selected === null && !setupTab) showBackupTab();
+    if (showLive) {
+      void loadLive(true);
+      setInterval(() => loadLive(true), 5000);
+    }
+  } catch (error) {
+    status.textContent = 'Sicherung konnte nicht geladen werden. ' + error.message;
+  }
+</script>
+</html>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
