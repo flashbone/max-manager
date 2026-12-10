@@ -1,16 +1,66 @@
 # MAX! Manager
 
-MAX! Manager verwaltet eQ-3 MAX! Cubes lokal. Die Live-Ansicht zeigt Räume, Geräte und Wochenprogramme. Unter **Backup & Restore** lassen sich Sicherungen pro Cube erstellen und wiederherstellen.
+MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. Die Live-Ansicht zeigt Räume, Geräte und Wochenprogramme. Unter **Backup & Restore** lassen sich Sicherungen pro Cube erstellen und wiederherstellen.
 
-## Erststart
+## Docker-Installation
 
-1. Kopiere `.env.example` nach `.env` und trage in `MAX_MANAGER_CUBES` die IPv4-Adresse deines Cubes ein. Für mehrere Cubes trenne die Adressen mit Kommas. Die Reihenfolge bestimmt die Auswahl im Dashboard.
-2. Starte MAX! Manager mit `docker compose up -d`. Auf dem Docker-Host ist das Dashboard unter `http://127.0.0.1:8080` erreichbar.
-3. Öffne **Live**, um die Daten der konfigurierten Cubes zu sehen. Bei Bedarf stellst du unter **Ersteinrichtung** die Uhr ein oder lernst Geräte an. Deine erste Sicherung erstellst du unter **Backup & Restore**.
+### Voraussetzungen
 
-MAX! Manager legt beim Start `settings/` und `snapshots/` im Datenverzeichnis an. Bei der ersten Verbindung speichert er die Geräteidentität des Cubes und prüft sie bei späteren Verbindungen. Das Datenverzeichnis liegt bei Docker standardmäßig unter `./data`. Mit `MAX_MANAGER_DATA_DIR` in der `.env` kannst du einen anderen Ordner einbinden, etwa einen Ordner mit vorhandenen Sicherungen und Einstellungen.
+- Docker mit dem Compose-Plugin (`docker compose version`).
+- Die IPv4-Adressen deiner Cubes. Der Container muss sie über TCP-Port `62910` erreichen können.
+- Port `8080` muss an der gewählten Adresse des Docker-Hosts frei sein. Compose legt den Container mit dem Namen `max-manager` an.
 
-Für den Zugriff im Heimnetz kannst du `MAX_MANAGER_LAN_IP` auf die IPv4-Adresse des Docker-Hosts setzen. Trage dann dieselbe Adresse mit Port 8080 in `DASHBOARD_LAN_HOST` und den Netzpräfix des Heimnetzes inklusive abschließendem Punkt in `DASHBOARD_LAN_PREFIX` ein. MAX! Manager ist für ein vertrauenswürdiges lokales Netzwerk vorgesehen.
+### Erststart
+
+1. Öffne im Terminal den Projektordner mit `docker-compose.yaml`. Kopiere `.env.example` nach `.env`.
+
+   ```sh
+   cp .env.example .env
+   ```
+
+   In PowerShell lautet der Befehl `Copy-Item .env.example .env`.
+
+2. Trage in `.env` unter `MAX_MANAGER_CUBES` die tatsächliche IPv4-Adresse deines Cubes ein. Für mehrere Cubes trennst du die Adressen mit Kommas, etwa `MAX_MANAGER_CUBES=192.0.2.183,192.0.2.184`. Die Reihenfolge bestimmt die Auswahl im Dashboard.
+
+3. Prüfe die Compose-Konfiguration und starte den Dienst.
+
+   ```sh
+   docker compose config --quiet
+   docker compose up -d
+   docker compose ps
+   ```
+
+4. Öffne auf dem Docker-Host [http://127.0.0.1:8080](http://127.0.0.1:8080). Unter **Live** erscheinen die Geräte der erreichbaren Cubes. Unter **Ersteinrichtung** kannst du die Uhr auslesen und Geräte anlernen. Die erste Sicherung legst du unter **Backup & Restore → Cube sichern** an. Beim Erststart genügt ein leeres Datenverzeichnis.
+
+### Zugriff von anderen Geräten im Heimnetz
+
+Für den Zugriff vom Handy oder einem anderen Rechner trägst du zusätzlich die IPv4-Adresse des **Docker-Hosts**, den zugehörigen HTTP-Host und den Client-Präfix in `.env` ein. Beispiel für einen Docker-Host mit der Adresse `192.0.2.10` und Clients im selben `/24`-Netz.
+
+```dotenv
+MAX_MANAGER_LAN_IP=192.0.2.10
+DASHBOARD_LAN_HOST=192.0.2.10:8080
+DASHBOARD_LAN_PREFIX=192.0.2.
+```
+
+Führe danach `docker compose up -d` erneut aus. Rufe das Dashboard im Heimnetz über die eingetragene Host-Adresse mit Port `8080` auf. MAX! Manager hat keine Benutzeranmeldung. Betreibe den Dienst in einem vertrauenswürdigen lokalen Netzwerk und verzichte auf eine Portfreigabe ins Internet.
+
+### Datenverzeichnis und Übernahme einer bestehenden Installation
+
+Standardmäßig liegen die Daten auf dem Docker-Host in `./data`. Docker bindet den Ordner im Container als `/data` ein. MAX! Manager legt die Unterordner `settings/` und `snapshots/` bei Bedarf an. Cube-Namen, Raumreihenfolgen und Sicherungen bleiben beim Neuerstellen des Containers erhalten.
+
+Für einen anderen Speicherort setze `MAX_MANAGER_DATA_DIR` in `.env` auf den gewünschten Pfad auf dem Docker-Host. Zur Übernahme einer bestehenden Installation verwendest du eine Kopie ihres Datenverzeichnisses mit `settings/`, `snapshots/` und gegebenenfalls den Dateien `max-inventory.json` und `max-schedules.json` auf der obersten Ebene. Verwende dieselben Cube-Adressen wie zuvor. Prüfe nach dem Start die Cube-Namen, Raumreihenfolgen und die Sicherungsliste unter **Backup & Restore**.
+
+Lass vor einem Wechsel laufende Rücksicherungen abschließen. Stoppe vor dem Start der neuen Instanz den bisherigen MAX! Manager, wenn beide dieselben Cubes ansprechen würden. Auf demselben Docker-Host muss der Containername `max-manager` für die neue Instanz frei sein. Ein gestoppter Container belegt seinen Namen weiterhin.
+
+### Diagnose
+
+```sh
+docker compose ps
+docker compose logs --tail 60 max-manager
+```
+
+- **Dashboard nicht erreichbar:** Prüfe den Containerstatus und ob Port `8080` am Docker-Host frei ist. Beim Zugriff aus dem Heimnetz müssen die Adresse im Browser und `DASHBOARD_LAN_HOST` übereinstimmen.
+- **Cube liefert keine Live-Daten:** Prüfe die IP-Adresse, die Erreichbarkeit auf TCP-Port `62910` und ob eine andere MAX!-Anwendung den Cube gerade abfragt.
 
 ## Lokale Tests
 
@@ -25,3 +75,7 @@ Wenn `MAX_MANAGER_TEST_BROWSER` auf die Chrome-Anwendung zeigt, führt die Funkt
 ```sh
 node tests/max-manager-ui-check.mjs http://127.0.0.1:8080 /pfad/zu/chrome
 ```
+
+## Lizenz
+
+MAX! Manager steht unter der [MIT-Lizenz](LICENSE).
