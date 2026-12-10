@@ -15,9 +15,9 @@ if (!path || !host || !roomSelector || !value || extra.length || (!readOnly && !
     || !Number.isInteger(target * 2))) || (modeOnly && !requestedMode) || (requestedMode && !Object.hasOwn(modeBits, requestedMode))) {
   throw new Error('Aufruf: node set-room-temperature.mjs <Inventar> <Cube-IP> <Raum> <Sollwert>');
 }
-const { cubes } = JSON.parse(await readFile(path, 'utf8'));
-const cube = cubes[host];
-if (!cube?.info) throw new Error('Cube nicht im Inventar');
+const stored = JSON.parse(await readFile(path, 'utf8'));
+const identity = stored.cubes ? stored.cubes[host]?.info : stored;
+if (!identity?.serial || !identity.address) throw new Error('Cube-Identität fehlt');
 const socket = createConnection({ host, port: 62910 });
 const lines = createInterface({ input: socket, crlfDelay: Infinity });
 const iterator = lines[Symbol.asyncIterator]();
@@ -39,7 +39,7 @@ function states(line, devices) {
 
 try {
   const [serial, address] = (await read('H:')).slice(2).split(',');
-  if (serial !== cube.info.serial || address.toUpperCase() !== cube.info.address) {
+  if (serial !== identity.serial || address?.toUpperCase() !== identity.address) {
     throw new Error('Cube-Identität stimmt nicht mit dem Inventar überein');
   }
   const initial = await read('L:');

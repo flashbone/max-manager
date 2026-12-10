@@ -262,14 +262,15 @@
     tabs.querySelectorAll('a')[setupTab ? 2 : backupTab ? 1 : 0].setAttribute('aria-current', 'page');
     document.querySelector('#dashboard-view').hidden = setupTab || (backupTab && selected === null);
     const compare = page.searchParams.get('compare');
-    const { inventory, schedules, history = [], active: activeId } = location.protocol === 'file:'
+    const offline = location.protocol === 'file:';
+    const { inventory, schedules, history = [], active: activeId } = offline
       ? { inventory: globalThis.maxDashboardData[0], schedules: globalThis.maxDashboardData[1] }
-      : liveTab ? {
-        inventory: { cubes: Object.fromEntries(['192.0.2.183', '192.0.2.184']
+      : selected !== null ? await load('/snapshot?id=' + encodeURIComponent(selected)) : {
+        inventory: { cubes: Object.fromEntries((await load('/cube-hosts')).hosts
           .map(host => [host, { rooms: [], devices: [] }])) },
         schedules: { cubes: {} },
-      } : await load(selected === null ? '/snapshot' : '/snapshot?id=' + encodeURIComponent(selected));
-    if (!liveTab && (!inventory.captured_at || inventory.captured_at !== schedules.captured_at)) {
+      };
+    if ((offline || selected !== null) && (!inventory.captured_at || inventory.captured_at !== schedules.captured_at)) {
       throw new Error('Inventar und Wochenprogramme stammen aus unterschiedlichen Sicherungen.');
     }
     const date = new Intl.DateTimeFormat('de-DE', {
@@ -2015,7 +2016,7 @@
       updateRoomOrder();
     }
 
-    const aliases = { '192.0.2.183': 'Cube 1', '192.0.2.184': 'Cube 2' };
+    const aliases = Object.fromEntries(cubeHosts.map((host, index) => [host, 'Cube ' + (index + 1)]));
     const onlineNames = location.protocol !== 'file:';
     let sharedNames = {};
     function localCubeName(ip) {
@@ -2371,7 +2372,7 @@
       for (const ip of cubeHosts) host.add(new Option(cubeName(ip) + ' · ' + ip, ip));
       const backupHost = page.searchParams.get('cube');
       const enrollmentBackup = cubeHosts.includes(backupHost) ? page.searchParams.get('enrollmentBackup') : null;
-      host.value = enrollmentBackup ? backupHost : cubeHosts.includes('192.0.2.183') ? '192.0.2.183' : cubeHosts[0];
+      host.value = enrollmentBackup ? backupHost : cubeHosts[0];
       cubeLabel.append(host);
       const zoneLabel = element('label', 'Zeitzone ');
       const zone = element('select', '');

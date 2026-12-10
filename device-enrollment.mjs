@@ -27,7 +27,7 @@ const sameDevice = (a, b) => a.address === b.address && a.serial === b.serial &&
 
 export function enrollmentOptions(lines, identity, savedLines) {
   const live = topology(lines);
-  const saved = topology(savedLines);
+  const saved = savedLines ? topology(savedLines) : { devices: [], rooms: [] };
   const rooms = live.rooms.map(({ id, name }) => ({ id, name }));
   const devices = configured(lines, identity).filter(device => !live.devices.some(item => sameDevice(item, device)));
   return {

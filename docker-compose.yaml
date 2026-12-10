@@ -6,21 +6,19 @@ services:
     command: ["node", "server.mjs"]
     environment:
       HOST: 0.0.0.0
-      DASHBOARD_LAN_HOST: "${MAX_MANAGER_LAN_IP:-192.0.2.158}:8080"
-      DASHBOARD_LAN_PREFIX: "${MAX_MANAGER_LAN_PREFIX:-192.0.2.}"
+      MAX_MANAGER_CUBES: "${MAX_MANAGER_CUBES:?MAX_MANAGER_CUBES in .env setzen}"
+      MAX_MANAGER_DATA_DIR: /data
+      DASHBOARD_LAN_HOST: "${DASHBOARD_LAN_HOST:-}"
+      DASHBOARD_LAN_PREFIX: "${DASHBOARD_LAN_PREFIX:-}"
     ports:
-      - "${MAX_MANAGER_LAN_IP:-192.0.2.158}:8080:8080"
+      - "${MAX_MANAGER_LAN_IP:-127.0.0.1}:8080:8080"
     volumes:
+      - "${MAX_MANAGER_DATA_DIR:-./data}:/data"
       - ./server.mjs:/app/server.mjs:ro
+      - ./cube-hosts.mjs:/app/cube-hosts.mjs:ro
       - ./dashboard.html:/app/dashboard.html:ro
-      - "${MAX_MANAGER_DATA_DIR:-./data}/max-inventory.json:/app/max-inventory.json:ro"
-      - "${MAX_MANAGER_DATA_DIR:-./data}/max-schedules.json:/app/max-schedules.json:ro"
-      - "${MAX_MANAGER_DATA_DIR:-./data}/snapshots:/app/snapshots:ro"
       - ./set-room-temperature.mjs:/app/set-room-temperature.mjs:ro
       - ./decode-status.mjs:/app/decode-status.mjs:ro
-
-
-      - "${MAX_MANAGER_DATA_DIR:-./data}/settings:/app/settings"
       - ./cube-metadata.mjs:/app/cube-metadata.mjs:ro
       - ./write-configuration.mjs:/app/write-configuration.mjs:ro
       - ./decode-configuration.mjs:/app/decode-configuration.mjs:ro

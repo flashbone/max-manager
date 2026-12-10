@@ -4,7 +4,8 @@ import { execFileSync } from 'node:child_process';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const hosts = ['192.0.2.183', '192.0.2.184'];
+import { readCubeHosts } from './cube-hosts.mjs';
+import { isIPv4 } from 'node:net';
 const timeoutMs = 8000;
 const maxBytes = 1_000_000;
 
@@ -50,9 +51,8 @@ function captureCube(host) {
 
 function validateCapture(snapshot) {
   if (!Number.isFinite(Date.parse(snapshot.captured_at))) throw new Error('Zeitpunkt der Sicherung fehlt');
-  if (Object.keys(snapshot.cubes ?? {}).length !== hosts.length) {
-    throw new Error('Die Sicherung muss beide Cubes enthalten');
-  }
+  const hosts = Object.keys(snapshot.cubes ?? {});
+  if (!hosts.length || !hosts.every(isIPv4)) throw new Error('Die Sicherung enthält keine gültigen Cube-Adressen.');
   for (const host of hosts) {
     const cube = snapshot.cubes[host];
     if (!cube || cube.error || !['H:', 'M:', 'C:', 'L:']
@@ -84,7 +84,7 @@ async function main() {
     snapshot = JSON.parse(await readFile(resolve(first), 'utf8'));
   } else {
     const cubes = {};
-    for (const host of hosts) cubes[host] = await captureCube(host);
+    for (const host of readCubeHosts()) cubes[host] = await captureCube(host);
     snapshot = { captured_at: new Date().toISOString(), cubes };
   }
   validateCapture(snapshot);

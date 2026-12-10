@@ -14,7 +14,7 @@ const scratch = await mkdtemp(join(tmpdir(), 'max-manager-release-'));
 const saved = '2026-01-02T03-04-05.000Z';
 const snapshot = join(scratch, 'snapshots', saved);
 const settings = join(scratch, 'settings');
-const first = '192.0.2.183', second = '192.0.2.184';
+const first = '198.51.100.27', second = '203.0.113.49';
 const fixture = new Map();
 const servers = [];
 let application, log = '';
@@ -67,7 +67,8 @@ const hex = n => n.toString(16).padStart(2,'0');
 function statuses(c) { return 'L:'+Buffer.concat([...c.devices.values()].map(reading)).toString('base64'); }
 function lines(c) {
   return ['H:'+ [c.info.serial,c.info.address,'0113','0','0',hex(c.duty),hex(c.slots),'1a0c06','1414'].join(','),
-    'M:00,01,'+c.metadata.toString('base64'), ...[...c.configs].map(([address, data])=>'C:'+address+','+data.toString('base64')), statuses(c)];
+    c.metadata.length ? 'M:00,01,'+c.metadata.toString('base64') : 'M:',
+    ...[...c.configs].map(([address, data])=>'C:'+address+','+data.toString('base64')), statuses(c)];
 }
 function fakeCube(address, serial) {
   const devices = [device(3,'AA0001','TESTDEV001',1,'Wand'),device(1,'AA0002','TESTDEV002',1,'Heizung'),
@@ -153,10 +154,10 @@ try {
   const portProbe=createServer();await new Promise(resolve=>portProbe.listen(0,'127.0.0.1',resolve));
   const port=portProbe.address().port;await new Promise(resolve=>portProbe.close(resolve));
   const origin='http://127.0.0.1:'+port;
-  const env={...process.env, HOST:'127.0.0.1',PORT:String(port)};
-  delete env.DASHBOARD_LAN_HOST;delete env.DASHBOARD_LAN_PREFIX;
-  async function start(){
-    application=spawn(process.execPath,['server.mjs'],{cwd:scratch,env,windowsHide:true});
+  const env={...process.env, HOST:'127.0.0.1',PORT:String(port),MAX_MANAGER_CUBES:[first,second].join(',')};
+  delete env.DASHBOARD_LAN_HOST;delete env.DASHBOARD_LAN_PREFIX;delete env.MAX_MANAGER_DATA_DIR;
+  async function start(overrides={}){
+    application=spawn(process.execPath,['server.mjs'],{cwd:scratch,env:{...env,...overrides},windowsHide:true});
     application.stderr.on('data',chunk=>{log+=chunk;});
     await until(async()=>{try{return (await fetch(origin)).ok;}catch{return false;}},'Testserver startet nicht');
   }
@@ -171,6 +172,83 @@ try {
   const c=fixture.get(first), other=fixture.get(second), backup='/cube-backup?cube='+first;
   const thermostat=c.devices.get('AA0002'), wall=c.devices.get('AA0001'), window=c.devices.get('AA0003');
   const selector=d=>({address:d.address,serial:d.serial,sourceRoomId:d.roomId});
+  await test('Cube-Liste validiert IPv4-Adressen, Reihenfolge und Duplikate',async()=>{
+    const {readCubeHosts}=await import(pathToFileURL(join(scratch,'cube-hosts.mjs')).href);
+    assert.deepEqual(readCubeHosts('  '+second+' , '+first+' '),[second,first]);
+    for(const invalid of ['', first+',', first+','+first, 'example.org', '999.1.1.1']) {
+      assert.throws(()=>readCubeHosts(invalid),/MAX_MANAGER_CUBES/);
+    }
+  });
+  async function freshStart(hosts,label,check){
+    const data=join(scratch,label);
+    await start({MAX_MANAGER_CUBES:hosts.join(','),MAX_MANAGER_DATA_DIR:data});
+    try {
+      assert.deepEqual((await get('/cube-hosts')).hosts,hosts);
+      assert.equal((await fetch(origin+'/snapshot')).status,404);
+      for(const host of hosts) assert.deepEqual((await get('/cube-backup?cube='+host)).backups,[]);
+      await check(data);
+      await assert.rejects(readFile(join(data,'snapshots','active')),{code:'ENOENT'});
+    } finally { await stop(); }
+  }
+  await test('Erststart ohne Dateien mit einem Cube, Ersteinrichtung und erste Sicherung',async()=>{
+    await freshStart([first],'fresh-one',async data=>{
+      const read=await post('/cube-clock',{cube:first,action:'read'});
+      assert.ok(read.clock);
+      const inspected=await post('/device-enrollment',{cube:first,action:'inspect'});
+      assert.equal(inspected.rooms.length,2);
+      assert.equal((await post('/room-temperature',{cube:first,roomId:1,target:null})).thermostats.length,2);
+      const {backup:captured}=await post(backup,{action:'capture'},201);
+      assert.equal(captured.devices,4);
+      assert.equal((await post(backup,{action:'preview',id:captured.id})).preview.mappings.length,2);
+      await post('/cube-clock',{cube:second,action:'read'},400);
+      const identity=JSON.parse(await readFile(join(data,'settings','cube-identity-'+first+'.json'),'utf8'));
+      assert.equal(identity.serial,c.info.serial);
+      const serial=c.info.serial;
+      c.info.serial='TESTCUBE03';
+      try { assert.match((await post('/cube-clock',{cube:first,action:'read'},502)).error,/Cube-Identität/); }
+      finally { c.info.serial=serial; }
+    });
+  });
+  await test('Erststart ohne Dateien mit mehreren Cubes liefert Live-Daten getrennt',async()=>{
+    await freshStart([second,first],'fresh-multiple',async()=>{
+      await get('/live-status?start=1');
+      const live=await until(async()=>{
+        const {cubes}=await get('/live-status');
+        return cubes[first]?.rooms && cubes[second]?.rooms && cubes;
+      },'Live-Abfrage im Erststart fehlgeschlagen');
+      assert.equal(live[first].info.serial,c.info.serial);
+      assert.equal(live[second].info.serial,other.info.serial);
+      assert.ok(Object.keys(live[first].weeks).length);
+    });
+  });
+  await test('Leeren Cube ohne Sicherung einrichten und erstes Gerät zuordnen',async()=>{
+    const previous={metadata:c.metadata,devices:c.devices,configs:c.configs};
+    Object.assign(c,{metadata:Buffer.alloc(0),devices:new Map(),configs:new Map([[c.info.address,c.clock]])});
+    try {
+      await freshStart([first],'fresh-empty-cube',async()=>{
+        const request={cube:first};
+        assert.deepEqual((await post('/device-enrollment',{...request,action:'inspect'})).rooms,[]);
+        const detected=await post('/device-enrollment',{...request,action:'detect'});
+        const item=detected.devices.find(device=>device.address===detected.detected);
+        assert.ok(item);
+        const assigned=await post('/device-enrollment',{...request,action:'assign',address:item.address,
+          serial:item.serial,newRoom:'Erster Raum'});
+        assert.equal(assigned.roomName,'Erster Raum');
+        assert.equal((await post(backup,{action:'capture'},201)).backup.devices,1);
+      });
+    } finally { Object.assign(c,previous); }
+  });
+  if(process.env.MAX_MANAGER_TEST_BROWSER) {
+    for (const hosts of [[first],[second,first]]) {
+      await test('Browser-Erststart mit '+hosts.length+' Cube(s)',async()=>{
+        await freshStart(hosts,'fresh-browser-'+hosts.length,async()=>{
+          const browserTest=join(source,'tests','max-manager-ui-check.mjs');
+          const {stdout}=await execute(process.execPath,[browserTest,origin,process.env.MAX_MANAGER_TEST_BROWSER],{timeout:100_000});
+          assert.match(stdout,/PASS Backup & Restore/);
+        });
+      });
+    }
+  }
   await test('CLI-Snapshot, Aktivierung und Offline-Exporte',async()=>{
     const cli=(script,...args)=>execute(process.execPath,[join(scratch,script),...args],{cwd:scratch,env,timeout:15_000});
     const library=join(scratch,'cli-snapshots');

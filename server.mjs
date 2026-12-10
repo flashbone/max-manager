@@ -6,13 +6,24 @@ import { applyWeekPlan, buildWeekPlan, normalizeScheduleChanges, weekRadioStatus
 import { decodeConfigurations, thermostatConfiguration } from './decode-configuration.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { applyConfiguration, buildConfigurationPlan, validateChanges } from './write-configuration.mjs';
-import { cubeSession, metadataNames, readMetadata, readDevices, readRooms, renameDevice, renameRoom } from './cube-metadata.mjs';
+import { cubeSession, metadataNames, readCubeIdentity, readMetadata, readDevices, readRooms, renameDevice, renameRoom } from './cube-metadata.mjs';
 import { decodeStatus, deviceStatus } from './decode-status.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { resolve, sep } from 'node:path';
+import { readCubeHosts } from './cube-hosts.mjs';
 import { createServer } from 'node:http';
-import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
+
+const cubeHosts = readCubeHosts();
+const validHost = host => cubeHosts.includes(host);
+const dataRoot = process.env.MAX_MANAGER_DATA_DIR
+  ? pathToFileURL(resolve(process.env.MAX_MANAGER_DATA_DIR) + sep)
+  : new URL('./', import.meta.url);
+const settingsRoot = new URL('settings/', dataRoot);
+const snapshotRoot = new URL('snapshots/', dataRoot);
+await Promise.all([mkdir(settingsRoot, { recursive: true }), mkdir(snapshotRoot, { recursive: true })]);
 
 const lanHost = process.env.DASHBOARD_LAN_HOST;
 const lanPrefix = process.env.DASHBOARD_LAN_PREFIX;
@@ -21,7 +32,7 @@ function isLanClient(address) {
   return Boolean(lanPrefix && ipv4.startsWith(lanPrefix) && /^\d{1,3}$/.test(ipv4.slice(lanPrefix.length)));
 }
 
-const namesFile = new URL('./settings/cube-names.json', import.meta.url);
+const namesFile = new URL('cube-names.json', settingsRoot);
 let namesQueue = Promise.resolve();
 
 async function readCubeNames() {
@@ -47,14 +58,14 @@ async function cubeNames(request, response) {
   let input;
   try { input = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
   const name = typeof input?.name === 'string' ? input.name.trim() : '';
-  if (!['192.0.2.183', '192.0.2.184'].includes(input?.cube) || !name || name.length > 50) {
+  if (!validHost(input?.cube) || !name || name.length > 50) {
     return json(response, 400, { error: 'Bitte einen Cube und einen Namen mit bis zu 50 Zeichen angeben.' });
   }
   const task = namesQueue.then(async () => {
     const names = await readCubeNames();
     if (!input.onlyIfMissing || !names[input.cube]) {
       names[input.cube] = name;
-      const temporary = new URL('./settings/.cube-names.tmp', import.meta.url);
+      const temporary = new URL('.cube-names.tmp', settingsRoot);
       await writeFile(temporary, JSON.stringify(names) + '\n', { mode: 0o600 });
       await rename(temporary, namesFile);
     }
@@ -64,7 +75,7 @@ async function cubeNames(request, response) {
   return json(response, 200, await task);
 }
 
-const ordersFile = new URL('./settings/room-order.json', import.meta.url);
+const ordersFile = new URL('room-order.json', settingsRoot);
 let ordersQueue = Promise.resolve();
 async function readRoomOrders() {
   try { return JSON.parse(await readFile(ordersFile, 'utf8')); }
@@ -95,7 +106,7 @@ async function roomOrder(request, response) {
   const task = ordersQueue.then(async () => {
     const all = await readRoomOrders();
     all[input.cube] = order;
-    const temporary = new URL('./settings/.room-order.tmp', import.meta.url);
+    const temporary = new URL('.room-order.tmp', settingsRoot);
     await writeFile(temporary, JSON.stringify(all) + '\n', { mode: 0o600 });
     await rename(temporary, ordersFile);
     return all;
@@ -103,8 +114,6 @@ async function roomOrder(request, response) {
   ordersQueue = task.catch(() => {});
   return json(response, 200, await task);
 }
-
-const snapshotRoot = new URL('./snapshots/', import.meta.url);
 
 const snapshotId = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}\.\d{3}Z$/;
 
@@ -129,7 +138,7 @@ async function listSnapshots() {
 }
 
 async function readSnapshot(id) {
-  const directory = id ? new URL(id + '/', snapshotRoot) : new URL('./', import.meta.url);
+  const directory = id ? new URL(id + '/', snapshotRoot) : dataRoot;
   const [inventory, schedules] = await Promise.all(
     ['max-inventory.json', 'max-schedules.json'].map(async filename =>
       JSON.parse(await readFile(new URL(filename, directory), 'utf8'))),
@@ -138,6 +147,25 @@ async function readSnapshot(id) {
     throw new Error('Uneinheitlicher Sicherungsstand');
   }
   return { inventory, schedules };
+}
+
+const identityFile = host => new URL('cube-identity-' + host + '.json', settingsRoot);
+
+// Called through withCube so discovery and writes never overlap on a Cube.
+async function cubeIdentity(host) {
+  const file = identityFile(host);
+  try {
+    return JSON.parse(await readFile(file, 'utf8'));
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+  }
+  const active = await activeId();
+  const previous = active ? (await readSnapshot(active)).inventory.cubes[host]?.info : undefined;
+  const identity = await cubeSession(host, previous ?? null, readCubeIdentity);
+  const temporary = new URL(file.href + '.tmp');
+  await writeFile(temporary, JSON.stringify(identity) + '\n', { mode: 0o600 });
+  await rename(temporary, file);
+  return identity;
 }
 
 const routes = new Map([
@@ -160,8 +188,8 @@ function withCube(action) {
 const liveStatus = { cubes: {} };
 let polling = false;
 
-async function readCubeStatus(host, inventory) {
-  return cubeSession(host, inventory.info, lines => {
+async function readCubeStatus(host, identity) {
+  return cubeSession(host, identity, lines => {
     const records = decodeStatus(lines);
     let names;
     let metadataError;
@@ -177,8 +205,7 @@ async function readCubeStatus(host, inventory) {
     }
     const devices = Object.fromEntries(topology.map(device =>
       [device.address, deviceStatus(records.get(device.address), device.typeId)]));
-    const header = lines.find(line => line.startsWith('H:')).slice(2).split(',');
-    const info = { serial: header[0], address: header[1].toUpperCase(), firmwareCode: header[2] };
+    const info = readCubeIdentity(lines);
     const rawConfigs = decodeConfigurations(lines);
     const configurations = {};
     const weeks = {};
@@ -200,13 +227,9 @@ async function pollStatuses() {
   if (polling) return;
   polling = true;
   try {
-    const id = await activeId();
-    if (!id) return;
-    const { inventory } = await readSnapshot(id);
-    for (const host of ['192.0.2.183', '192.0.2.184']) {
-      if (!inventory.cubes[host]) continue;
+    for (const host of cubeHosts) {
       try {
-        const status = await withCube(() => readCubeStatus(host, inventory.cubes[host]));
+        const status = await withCube(async () => readCubeStatus(host, await cubeIdentity(host)));
         liveStatus.cubes[host] = { checkedAt: new Date().toISOString(), ...status };
       } catch (error) {
         liveStatus.cubes[host] = { checkedAt: new Date().toISOString(), error: error.message };
@@ -225,8 +248,7 @@ function json(response, code, body) {
 }
 
 const backupId = /^b-[a-f0-9-]{36}$/;
-const validHost = host => ['192.0.2.183', '192.0.2.184'].includes(host);
-const restoreJobFile = host => new URL('./settings/cube-restore-job-' + host + '.json', import.meta.url);
+const restoreJobFile = host => new URL('cube-restore-job-' + host + '.json', settingsRoot);
 
 async function readRestoreJob(host) {
   try {
@@ -261,9 +283,8 @@ function restoreTopology(lines) {
 }
 
 async function processRestoreJob(host, job) {
-  const { inventory } = await readSnapshot(await activeId());
-  const identity = inventory.cubes[host]?.info;
-  if (!identity || identity.serial !== job.serial || identity.address !== job.address) {
+  const identity = await cubeIdentity(host);
+  if (identity.serial !== job.serial || identity.address !== job.address) {
     throw new Error('Die Identität des Cubes hat sich geändert.');
   }
   const live = await cubeSession(host, identity, lines => lines);
@@ -320,7 +341,7 @@ async function processRestoreJobs() {
   if (roomBusy) return;
   roomBusy = true;
   try {
-    for (const host of ['192.0.2.183', '192.0.2.184']) {
+    for (const host of cubeHosts) {
       const job = await readRestoreJob(host);
       if (!job?.active || job.nextAt > Date.now()) continue;
       try {
@@ -338,7 +359,7 @@ async function processRestoreJobs() {
 }
 
 function backupFile(host, id) {
-  return new URL('./settings/cube-backup-' + host + '-' + id + '.json', import.meta.url);
+  return new URL('cube-backup-' + host + '-' + id + '.json', settingsRoot);
 }
 async function saveBackup(host, lines, reason, roomId = null) {
   const summary = roomId == null ? validateCubeBackup(lines) : validateRoomBackup(lines, roomId);
@@ -367,7 +388,7 @@ async function cubeBackup(request, response, url) {
       return response.end(JSON.stringify(backup));
     }
     const prefix = 'cube-backup-' + host + '-';
-    const files = await readdir(new URL('./settings/', import.meta.url));
+    const files = await readdir(settingsRoot);
     const ids = files.filter(file => file.startsWith(prefix) && file.endsWith('.json'))
       .map(file => file.slice(prefix.length, -5)).filter(id => backupId.test(id));
     const backups = [];
@@ -427,10 +448,8 @@ async function cubeBackup(request, response, url) {
       }
       return json(response, 200, { deleted: input.id });
     }
-    const { inventory } = await readSnapshot(await activeId());
-    const identity = inventory.cubes[host]?.info;
-    if (!identity) throw new Error('Cube-Identität nicht verfügbar.');
     return await withCube(async () => {
+      const identity = await cubeIdentity(host);
       const live = await cubeSession(host, identity, lines => lines);
       if (input.action === 'capture') {
         const { lines, ...backup } = await saveBackup(host, live, 'Manuell');
@@ -465,7 +484,7 @@ async function cubeBackup(request, response, url) {
       } catch (error) {
         if (error.code) throw error;
         safetyId = 'restore-before-' + randomUUID() + '.json';
-        await writeFile(new URL('./settings/' + safetyId, import.meta.url),
+        await writeFile(new URL(safetyId, settingsRoot),
           JSON.stringify({ cube: host, capturedAt: new Date().toISOString(), lines: live }) + '\n',
           { mode: 0o600, flag: 'wx' });
       }
@@ -513,23 +532,27 @@ async function deviceEnrollment(request, response) {
   roomBusy = true;
   try {
     const host = input.cube;
-    const id = await activeId();
-    if (!id) throw new Error('Keine aktive Sicherung vorhanden.');
-    const { inventory } = await readSnapshot(id);
-    const identity = inventory.cubes[host]?.info;
-    if (!identity) throw new Error('Cube-Identität fehlt.');
-    const { lines: saved } = await getBackup(host, input.backupId ?? id);
-    const [savedSerial, savedAddress] = saved.find(line => line.startsWith('H:'))?.slice(2).split(',') ?? [];
-    if (savedSerial !== identity.serial || savedAddress?.toUpperCase() !== identity.address) {
-      throw new Error('Die Sicherung gehört zu einem anderen Cube.');
+    const id = input.backupId ?? await activeId();
+    let saved;
+    if (input.backupId) saved = (await getBackup(host, id)).lines;
+    else if (id) {
+      const archived = JSON.parse(await readFile(new URL(id + '/max-backup.json', snapshotRoot), 'utf8'));
+      saved = archived.cubes[host]?.lines;
     }
     const result = await withCube(async () => {
+      const identity = await cubeIdentity(host);
+      if (saved) {
+        const archived = readCubeIdentity(saved);
+        if (archived.serial !== identity.serial || archived.address !== identity.address) {
+          throw new Error('Die Sicherung gehört zu einem anderen Cube.');
+        }
+      }
       if (input.action === 'inspect') return cubeSession(host, identity, lines => enrollmentOptions(lines, identity, saved));
       if (input.action === 'detect') return detectDevice(host, identity, saved);
       return assignDevice(host, identity, saved, {
         address: input.address, serial: input.serial, roomId: input.roomId, newRoom: input.newRoom?.trim(),
       }, async lines => {
-        const file = new URL('./settings/device-enrollment-' + randomUUID() + '.json', import.meta.url);
+        const file = new URL('device-enrollment-' + randomUUID() + '.json', settingsRoot);
         await writeFile(file, JSON.stringify({ cube: host, capturedAt: new Date().toISOString(), lines }) + '\n',
           { mode: 0o600, flag: 'wx' });
       });
@@ -574,12 +597,8 @@ async function deviceManagement(request, response) {
   if (roomBusy) return json(response, 409, { error: 'Ein Cube wird gerade verarbeitet.' });
   roomBusy = true;
   try {
-    const id = await activeId();
-    if (!id) throw new Error('Keine aktive Sicherung vorhanden.');
-    const { inventory } = await readSnapshot(id);
-    const cube = inventory.cubes[input.cube];
-    if (!cube?.info) throw new Error('Cube-Identität fehlt.');
     const result = await withCube(async () => {
+      const identity = await cubeIdentity(input.cube);
       const backup = async lines => {
         if (input.action === 'delete-room' && input.members.length) {
           let fullRoom;
@@ -587,17 +606,17 @@ async function deviceManagement(request, response) {
           if (fullRoom) return (await saveBackup(input.cube, lines, 'Vor Raumlöschung', input.roomId)).id;
         }
         const file = 'device-management-' + randomUUID() + '.json';
-        await writeFile(new URL('./settings/' + file, import.meta.url),
+        await writeFile(new URL(file, settingsRoot),
           JSON.stringify({ cube: input.cube, capturedAt: new Date().toISOString(), lines }) + '\n',
           { mode: 0o600, flag: 'wx' });
         return file;
       };
-      const result = input.action === 'display' ? await setWallDisplay(input.cube, cube.info, input)
-        : ['create-room', 'delete-room'].includes(input.action) ? await manageRoom(input.cube, cube.info, input, backup)
-          : await manageDevice(input.cube, cube.info, input, backup);
+      const result = input.action === 'display' ? await setWallDisplay(input.cube, identity, input)
+        : ['create-room', 'delete-room'].includes(input.action) ? await manageRoom(input.cube, identity, input, backup)
+          : await manageDevice(input.cube, identity, input, backup);
       if (result.confirmed) {
         try {
-          const status = await readCubeStatus(input.cube, cube);
+          const status = await readCubeStatus(input.cube, identity);
           liveStatus.cubes[input.cube] = { checkedAt: new Date().toISOString(), ...status };
         } catch { /* The regular poll will refresh the room list. */ }
       }
@@ -628,10 +647,8 @@ async function cubeClock(request, response) {
   if (roomBusy) return json(response, 409, { error: 'Ein Cube wird gerade verarbeitet.' });
   roomBusy = true;
   try {
-    const { inventory } = await readSnapshot(await activeId());
-    const identity = inventory.cubes[input.cube]?.info;
-    if (!identity) throw new Error('Cube-Identität nicht verfügbar.');
     const result = await withCube(async () => {
+      const identity = await cubeIdentity(input.cube);
       if (input.action === 'apply') return configureClock(input.cube, identity, input.zone, input.automatic);
       const { clock, zone } = await cubeSession(input.cube, identity, lines => readClock(lines, identity));
       const options = [['Europe/Berlin', true], ['Europe/Berlin', false], ['UTC', false]];
@@ -671,13 +688,9 @@ async function weekProgram(request, response) {
   if (roomBusy) return json(response, 409, { error: 'Der Cube wird gerade abgefragt.' });
   roomBusy = true;
   try {
-    const id = await activeId();
-    if (!id) return json(response, 409, { error: 'Eine aktive Sicherung fehlt.' });
-    const { inventory } = await readSnapshot(id);
     return await withCube(async () => {
       const host = input.cube;
-      const cube = inventory.cubes[host];
-      if (!cube?.info) throw new Error('Cube-Identität fehlt für ' + host + '.');
+      const cube = { info: await cubeIdentity(host) };
       const selectedRooms = [...new Set(input.rooms.map(room => room.roomId))].sort((a, b) => a - b);
       const { plans, unchanged, radio } = await cubeSession(host, cube.info, lines => {
         const { data } = readMetadata(lines);
@@ -694,14 +707,14 @@ async function weekProgram(request, response) {
           address: device.address, name: device.name, original: original.toString('base64'),
         })),
       }));
-      const token = createHash('sha256').update(JSON.stringify([id, host, changes, unchanged, daysToWrite])).digest('hex');
+      const token = createHash('sha256').update(JSON.stringify([cube.info.serial, host, changes, unchanged, daysToWrite])).digest('hex');
       if (input.preview === true) return json(response, 200, {
         token, unchanged, radio,
         rooms: changes.map(room => ({ ...room, thermostats: room.thermostats.map(({ original, ...device }) => device) })),
       });
       if (input.token !== token) return json(response, 409, { error: 'Stand hat sich geändert. Bitte Vorschau erneut laden.' });
       if (!changes.length) return json(response, 200, { rooms: [] });
-      const backup = new URL('./settings/week-program-' + randomUUID() + '.json', import.meta.url);
+      const backup = new URL('week-program-' + randomUUID() + '.json', settingsRoot);
       await writeFile(backup, JSON.stringify({ capturedAt: new Date().toISOString(), rooms: changes, days: daysToWrite }) + '\n',
         { mode: 0o600, flag: 'wx' });
       const rooms = [];
@@ -734,7 +747,7 @@ async function acknowledgeThermostatError(host, identity, address) {
     if (!thermostatError(lines, address)) return false;
     const radio = weekRadioStatus(lines);
     if (radio.duty >= 100 || radio.slots === 0) throw new Error('Funkbudget oder Warteschlange voll.');
-    const backup = new URL('./settings/device-error-before-clear-' + randomUUID() + '.json', import.meta.url);
+    const backup = new URL('device-error-before-clear-' + randomUUID() + '.json', settingsRoot);
     await writeFile(backup, JSON.stringify({ cube: host, address, capturedAt: new Date().toISOString(), lines }) + '\n',
       { mode: 0o600, flag: 'wx' });
     socket.write('r:01,' + Buffer.from(address, 'hex').toString('base64') + '\r\n');
@@ -783,15 +796,11 @@ async function deviceConfiguration(request, response) {
   if (roomBusy) return json(response, 409, { error: 'Der Cube wird gerade abgefragt.' });
   roomBusy = true;
   try {
-    const id = await activeId();
-    if (!id) return json(response, 409, { error: 'Eine aktive Sicherung fehlt.' });
-    const { inventory } = await readSnapshot(id);
-    const sourceCube = inventory.cubes[input.cube];
-    if (!sourceCube?.info) return json(response, 404, { error: 'Cube-Identität fehlt.' });
     return await withCube(async () => {
       const host = input.cube;
+      const sourceCube = { info: await cubeIdentity(host) };
       if (input.action === 'inspect-status') {
-        const status = await readCubeStatus(host, sourceCube);
+        const status = await readCubeStatus(host, sourceCube.info);
         liveStatus.cubes[host] = { checkedAt: new Date().toISOString(), ...status };
         if (status.metadataError) throw new Error(status.metadataError);
         if (!status.topology.some(device => device.address === input.address && [1, 2, 3].includes(device.typeId))) {
@@ -835,7 +844,7 @@ async function deviceConfiguration(request, response) {
         cube: host, roomId: device.roomId, address: device.address, name: device.name,
         previous: original.toString('base64'), deviceError, changes: Object.fromEntries(fields.map(key => [key, after[key]])),
       }));
-      const token = createHash('sha256').update(JSON.stringify([id, host, preview])).digest('hex');
+      const token = createHash('sha256').update(JSON.stringify([sourceCube.info.serial, host, preview])).digest('hex');
       if (input.preview === true) {
         return json(response, 200, {
           token, devices: preview.map(({ previous, ...item }) => item),
@@ -843,7 +852,7 @@ async function deviceConfiguration(request, response) {
       }
       if (input.token !== token) return json(response, 409, { error: 'Stand hat sich geändert. Bitte Vorschau erneut laden.' });
       if (!preview.length) return json(response, 200, { devices: [] });
-      const backup = new URL('./settings/configuration-' + randomUUID() + '.json', import.meta.url);
+      const backup = new URL('configuration-' + randomUUID() + '.json', settingsRoot);
       await writeFile(backup, JSON.stringify({ capturedAt: new Date().toISOString(), devices: preview }) + '\n',
         { mode: 0o600, flag: 'wx' });
       const result = await applyConfiguration(host, sourceCube, plans);
@@ -889,24 +898,17 @@ async function updateMetadataName(request, response, kind) {
   if (roomBusy) return json(response, 409, { error: 'Der Cube wird gerade abgefragt.' });
   roomBusy = true;
   try {
-    const active = await activeId();
-    if (!active) return json(response, 409, { error: 'Eine aktive Sicherung fehlt.' });
-    const { inventory } = await readSnapshot(active);
-    const entry = inventory.cubes[cube];
-    if (!entry?.info) return json(response, 404, { error: 'Cube-Identität fehlt.' });
     async function backup(original) {
       const stamp = new Date().toISOString().replaceAll(':', '-');
-      const file = new URL('./settings/' + kind + '-metadata-' + cube + '-' + stamp + '.json', import.meta.url);
+      const file = new URL(kind + '-metadata-' + cube + '-' + stamp + '.json', settingsRoot);
       await writeFile(file, JSON.stringify({ cube, roomId, address, block: original.toString('base64') }) + '\n',
         { flag: 'wx', mode: 0o600 });
     }
-    let updated;
-    if (kind === 'room') {
-      updated = { rooms: await withCube(() => renameRoom(cube, entry.info, roomId, name, backup, input.previousName)) };
-    } else {
-      const expectedSerial = serial ?? entry.devices?.find(item => item.address === address)?.serial;
-      updated = { deviceNames: await withCube(() => renameDevice(cube, entry.info, { address, serial: expectedSerial }, name, backup)) };
-    }
+    const updated = await withCube(async () => {
+      const identity = await cubeIdentity(cube);
+      if (kind === 'room') return { rooms: await renameRoom(cube, identity, roomId, name, backup, input.previousName) };
+      return { deviceNames: await renameDevice(cube, identity, { address, serial }, name, backup) };
+    });
     liveStatus.cubes[cube] = { ...liveStatus.cubes[cube], ...updated };
     return json(response, 200, updated);
   } catch (error) {
@@ -944,7 +946,7 @@ async function roomTemperature(request, response) {
     if (!['', 'auto', 'manual'].includes(mode)) {
       return json(response, 400, { error: 'Ungültiger Betriebsmodus.' });
     }
-    if (!['192.0.2.183', '192.0.2.184'].includes(cubeHost)
+    if (!validHost(cubeHost)
         || !Number.isInteger(roomId) || roomId < 1 || roomId > 255) {
       return json(response, 400, { error: 'Cube und Raum müssen angegeben werden.' });
     }
@@ -952,13 +954,14 @@ async function roomTemperature(request, response) {
         || !Number.isInteger(target * 2))) {
       return json(response, 400, { error: 'Sollwert muss zwischen 5 und 30 °C im 0,5-°C-Raster liegen.' });
     }
-    const id = await activeId();
-    if (!id) return json(response, 409, { error: 'Eine aktive Sicherung mit Cube-Identität fehlt.' });
-    const inventory = fileURLToPath(new URL(id + '/max-inventory.json', snapshotRoot));
     const script = fileURLToPath(new URL('set-room-temperature.mjs', import.meta.url));
-    const { stdout } = await withCube(() => run(process.execPath,
-      [script, inventory, cubeHost, '--room-id=' + roomId, target === null ? (mode ? '--mode' : '--read') : String(target), mode],
-      { timeout: 28000, maxBuffer: 8192 }));
+    const { stdout } = await withCube(async () => {
+      await cubeIdentity(cubeHost);
+      return run(process.execPath,
+        [script, fileURLToPath(identityFile(cubeHost)), cubeHost, '--room-id=' + roomId,
+          target === null ? (mode ? '--mode' : '--read') : String(target), mode],
+        { timeout: 28000, maxBuffer: 8192 });
+    });
     const reading = JSON.parse(stdout);
     const liveDevices = liveStatus.cubes[cubeHost]?.devices;
     if (liveDevices) {
@@ -1015,6 +1018,7 @@ createServer(async (request, response) => {
     }
     return;
   }
+  if (request.method === 'GET' && url.pathname === '/cube-hosts') return json(response, 200, { hosts: cubeHosts });
   if (request.method === 'GET' && url.pathname === '/live-status') {
     if (url.searchParams.get('start') === '1') startPolling();
     return json(response, 200, liveStatus);
@@ -1095,7 +1099,7 @@ createServer(async (request, response) => {
     }).end(body);
   } catch (error) {
     console.error(request.url, error.code ?? error.message);
-    response.writeHead(503).end();
+    response.writeHead(error.code === 'ENOENT' ? 404 : 503).end();
   }
 }).listen(port, host, () => {
   console.log('MAX! Manager: http://' + host + ':' + port);

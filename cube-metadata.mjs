@@ -111,6 +111,15 @@ export function metadataNames(data) {
   };
 }
 
+export function readCubeIdentity(lines) {
+  const [serial, address, firmwareCode] = lines.find(line => line.startsWith('H:'))?.slice(2).split(',') ?? [];
+  if (!/^[A-Za-z0-9]{10}$/.test(serial ?? '') || !/^[0-9a-f]{6}$/i.test(address ?? '')
+      || !/^[0-9a-f]{4}$/i.test(firmwareCode ?? '')) {
+    throw new Error('Ungültige Cube-Kopfzeile.');
+  }
+  return { serial, address: address.toUpperCase(), firmwareCode: firmwareCode.toUpperCase() };
+}
+
 export async function cubeSession(host, expected, complete, timeoutMs = 6000) {
   const socket = createConnection({ host, port: 62910 });
   const reader = createInterface({ input: socket, crlfDelay: Infinity });
@@ -127,9 +136,11 @@ export async function cubeSession(host, expected, complete, timeoutMs = 6000) {
     for (;;) {
       const line = await readLine();
       if (line.startsWith('H:')) {
-        const [serial, address] = line.slice(2).split(',');
-        identified = serial === expected?.serial && address?.toUpperCase() === expected?.address;
-        if (!identified) throw new Error('Cube-Identität stimmt nicht überein');
+        const { serial, address } = readCubeIdentity([line]);
+        if (expected !== null && (serial !== expected?.serial || address !== expected?.address)) {
+          throw new Error('Cube-Identität stimmt nicht überein');
+        }
+        identified = true;
       }
       lines.push(line);
       if (line.startsWith('L:') && identified) {
