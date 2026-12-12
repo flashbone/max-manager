@@ -7,12 +7,22 @@ MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. D
 ### Voraussetzungen
 
 - Docker mit dem Compose-Plugin (`docker compose version`).
+- Git zum Klonen des Projekts (`git --version`).
 - Die IPv4-Adressen deiner Cubes. Der Container muss sie über TCP-Port `62910` erreichen können.
 - Port `8080` muss an der gewählten Adresse des Docker-Hosts frei sein. Compose legt den Container mit dem Namen `max-manager` an.
 
 ### Erststart
 
-1. Öffne im Terminal den Projektordner mit `docker-compose.yaml`. Kopiere `.env.example` nach `.env`.
+1. Öffne ein Terminal auf dem Rechner, auf dem Docker läuft. Klone das Repository und wechsle in den Projektordner.
+
+   ```sh
+   git clone https://github.com/flashbone/max-manager.git
+   cd max-manager
+   ```
+
+   Solange das Repository privat ist, brauchst du ein GitHub-Konto mit Zugriff. Wenn du den Quellcode bereits lokal hast, öffne direkt den Ordner mit `docker-compose.yaml`.
+
+   Kopiere dort `.env.example` nach `.env`.
 
    ```sh
    cp .env.example .env
@@ -20,7 +30,7 @@ MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. D
 
    In PowerShell lautet der Befehl `Copy-Item .env.example .env`.
 
-2. Trage in `.env` unter `MAX_MANAGER_CUBES` die tatsächliche IPv4-Adresse deines Cubes ein. Für mehrere Cubes trennst du die Adressen mit Kommas, etwa `MAX_MANAGER_CUBES=192.0.2.183,192.0.2.184`. Die Reihenfolge bestimmt die Auswahl im Dashboard.
+2. Trage in `.env` unter `MAX_MANAGER_CUBES` die tatsächliche IPv4-Adresse deines Cubes ein. Für mehrere Cubes trennst du die Adressen mit Kommas, etwa `MAX_MANAGER_CUBES=192.0.2.183,192.0.2.184`. Ersetze die Beispieladressen durch die Adressen deiner Cubes. Die Reihenfolge bestimmt die Auswahl im Dashboard.
 
 3. Prüfe die Compose-Konfiguration und starte den Dienst.
 
