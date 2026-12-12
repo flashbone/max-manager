@@ -40,7 +40,17 @@ MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. D
    docker compose ps
    ```
 
-4. Öffne auf dem Docker-Host [http://127.0.0.1:8080](http://127.0.0.1:8080). Unter **Live** erscheinen die Geräte der erreichbaren Cubes. Unter **Ersteinrichtung** kannst du die Uhr auslesen und Geräte anlernen. Die erste Sicherung legst du unter **Backup & Restore → Cube sichern** an. Beim Erststart genügt ein leeres Datenverzeichnis.
+4. Öffne auf dem Docker-Host [http://127.0.0.1:8080](http://127.0.0.1:8080). Diese Adresse verweist immer auf den Rechner, auf dem der Browser läuft.
+
+   Wenn Docker auf einer VM oder einem Server ohne Browser läuft, öffne auf deinem eigenen Rechner ein Terminal und leite den Port per SSH weiter. Ersetze `BENUTZER` und `DOCKER-HOST` durch deinen SSH-Benutzernamen und die Adresse des Docker-Hosts.
+
+   ```sh
+   ssh -N -L 127.0.0.1:8080:127.0.0.1:8080 BENUTZER@DOCKER-HOST
+   ```
+
+   Lass die Verbindung offen und rufe [http://127.0.0.1:8080](http://127.0.0.1:8080) im Browser auf deinem Rechner auf. Für dauerhaften Zugriff von mehreren Geräten kannst du den [Heimnetzzugriff](#zugriff-von-anderen-geräten-im-heimnetz) konfigurieren.
+
+   Unter **Live** erscheinen die Geräte der erreichbaren Cubes. Unter **Ersteinrichtung** kannst du die Uhr auslesen und Geräte anlernen. Die erste Sicherung legst du unter **Backup & Restore → Cube sichern** an. Beim Erststart genügt ein leeres Datenverzeichnis.
 
 ### Zugriff von anderen Geräten im Heimnetz
 
