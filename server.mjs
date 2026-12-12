@@ -991,6 +991,11 @@ const port = Number(process.env.PORT ?? 8080);
 setInterval(processRestoreJobs, 10_000).unref();
 
 createServer(async (request, response) => {
+  const localAddress = request.socket.remoteAddress?.replace(/^::ffff:/, '');
+  if (request.method === 'GET' && request.url === '/healthz' && localAddress === '127.0.0.1') {
+    response.writeHead(204).end();
+    return;
+  }
   if (lanHost && (!isLanClient(request.socket.remoteAddress)
       || request.headers.host !== lanHost)) {
     return json(response, 403, { error: 'Zugriff nur aus dem Heimnetz.' });

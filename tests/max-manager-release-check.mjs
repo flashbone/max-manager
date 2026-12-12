@@ -159,7 +159,7 @@ try {
   async function start(overrides={}){
     application=spawn(process.execPath,['server.mjs'],{cwd:scratch,env:{...env,...overrides},windowsHide:true});
     application.stderr.on('data',chunk=>{log+=chunk;});
-    await until(async()=>{try{return (await fetch(origin)).ok;}catch{return false;}},'Testserver startet nicht');
+    await until(async()=>{try{return (await fetch(origin+'/healthz')).status===204;}catch{return false;}},'Testserver startet nicht');
   }
   async function stop(){const exited=new Promise(resolve=>application.once('exit',resolve));application.kill();await exited;}
   const get=async route=>{const response=await fetch(origin+route);assert.ok(response.ok);return response.json();};
@@ -190,6 +190,15 @@ try {
       await assert.rejects(readFile(join(data,'snapshots','active')),{code:'ENOENT'});
     } finally { await stop(); }
   }
+  await test('HTTP-Healthcheck funktioniert mit aktivierter LAN-Zugriffsbeschränkung ohne Cube-Zugriff',async()=>{
+    const data=join(scratch,'fresh-health');
+    await start({MAX_MANAGER_DATA_DIR:data,DASHBOARD_LAN_HOST:'192.0.2.10:8080',DASHBOARD_LAN_PREFIX:'192.0.2.'});
+    try {
+      assert.equal((await fetch(origin+'/healthz')).status,204);
+      assert.equal((await fetch(origin+'/')).status,403);
+      assert.deepEqual(await readdir(join(data,'settings')),[]);
+    } finally { await stop(); }
+  });
   await test('Erststart ohne Dateien mit einem Cube, Ersteinrichtung und erste Sicherung',async()=>{
     await freshStart([first],'fresh-one',async data=>{
       const read=await post('/cube-clock',{cube:first,action:'read'});

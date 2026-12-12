@@ -2,6 +2,13 @@ services:
   max-manager:
     container_name: max-manager
     image: node:24-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/healthz', { signal: AbortSignal.timeout(2000) }).then(response => process.exit(response.status === 204 ? 0 : 1), () => process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
     working_dir: /app
     command: ["node", "server.mjs"]
     environment:
