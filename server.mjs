@@ -282,6 +282,9 @@ function restoreTopology(lines) {
   return JSON.stringify([readRooms(data).map(room => room.id).sort(), devices.sort()]);
 }
 
+const restoreReadInterval = 10_000;
+const restoreResendDelay = 90_000;
+
 async function processRestoreJob(host, job) {
   const identity = await cubeIdentity(host);
   if (identity.serial !== job.serial || identity.address !== job.address) {
@@ -307,6 +310,15 @@ async function processRestoreJob(host, job) {
 
   const task = tasks[0];
   const radio = task.key === 'names' ? null : restoreRadioReading(live);
+  const now = Date.now();
+  // Older queued jobs used nextAt as their only retry deadline.
+  const retryAt = job.retryAt ?? job.nextAt;
+  if (task.key === job.lastKey && now < retryAt) {
+    await saveRestoreJob(host, { ...job, state: 'verifying', radio, pending, keys, errors: 0, retryAt,
+      nextAt: Math.min(now + restoreReadInterval, retryAt),
+      message: 'Wartet auf die Bestätigung für ' + task.name + ' …' });
+    return;
+  }
   if (radio && !hasRestoreBudget(radio)) {
     const reasons = [];
     if (radio.duty >= restoreRadioLimits.pauseDuty) reasons.push('freies Funkbudget');
@@ -321,9 +333,10 @@ async function processRestoreJob(host, job) {
       message: task.name + ' wurde nach drei Versuchen nicht bestätigt. Bitte erneut prüfen. ' + (job.lastMessage ?? '') });
     return;
   }
-  // Persist the attempt first so a restart gives the Cube time to finish its queued telegrams.
+  // On a restart during transmission allow for the write timeout and the retry delay.
   const sending = { ...job, lastKey: task.key, attempts, radio, pending, keys, errors: 0,
-    state: 'sending', nextAt: Date.now() + 120_000, message: 'Überträgt ' + task.name + ' …' };
+    state: 'sending', nextAt: now + restoreReadInterval, retryAt: now + 60_000 + restoreResendDelay,
+    message: 'Überträgt ' + task.name + ' …' };
   await saveRestoreJob(host, sending);
   let result;
   try {
@@ -331,8 +344,10 @@ async function processRestoreJob(host, job) {
   } catch (error) {
     result = { confirmed: false, message: error.message };
   }
+  const checkedAt = Date.now();
   await saveRestoreJob(host, { ...sending, state: 'verifying', lastMessage: result.message,
-    nextAt: Date.now() + (result.confirmed ? 15_000 : 90_000),
+    nextAt: checkedAt + (result.confirmed ? 0 : restoreReadInterval),
+    retryAt: checkedAt + restoreResendDelay,
     message: result.confirmed ? task.name + ' bestätigt. Prüft die nächsten Änderungen.'
       : 'Wartet auf die Bestätigung für ' + task.name + ' …' });
 }
@@ -988,7 +1003,7 @@ function startPolling() {
 
 const host = process.env.HOST ?? '127.0.0.1';
 const port = Number(process.env.PORT ?? 8080);
-setInterval(processRestoreJobs, 10_000).unref();
+setInterval(processRestoreJobs, 5_000).unref();
 
 createServer(async (request, response) => {
   const localAddress = request.socket.remoteAddress?.replace(/^::ffff:/, '');

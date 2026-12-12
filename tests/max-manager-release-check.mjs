@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { createServer } from 'node:net';
 import { createInterface } from 'node:readline';
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, readFile, readdir, rename, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -109,10 +109,16 @@ function send(c,socket,command) {
   }
   if(code===0x11){data.subarray(0,d.typeId===3?4:7).copy(bytes,18);if(d.typeId===3)data.subarray(4,6).copy(bytes,204);}
   if(code===0x12)data.copy(bytes,25);
-  if(code===0x10)for(const item of c.devices.values()){
-    if(item.roomId!==buffer[9]||item.typeId===4)continue;
-    const offset=(item.typeId===3?22:29)+(data[0]&15)*26+(data[0]&16?14:0);
-    data.subarray(1).copy(c.configs.get(item.address),offset);
+  if(code===0x10){
+    const update=()=>{
+      for(const item of c.devices.values()){
+        if(item.roomId!==buffer[9]||item.typeId===4)continue;
+        const offset=(item.typeId===3?22:29)+(data[0]&15)*26+(data[0]&16?14:0);
+        data.subarray(1).copy(c.configs.get(item.address),offset);
+      }
+    };
+    if(c.heldWeekWrites) c.heldWeekWrites.push(update);
+    else update();
   }
   if(code===0x22){d.roomId=data[0];bytes[5]=data[0];}
   if(code===0x82)d.display=data[0];
@@ -136,7 +142,7 @@ try {
     if(!/\.(mjs|html)$/.test(file))continue;
     let text=await readFile(join(source,file),'utf8');
     if(['cube-metadata.mjs','set-room-temperature.mjs','refresh-snapshot.mjs'].includes(file)) text=text.replace("from 'node:net'", "from './loopback-only.mjs'");
-    if(file==='server.mjs')text=text.replace('setInterval(processRestoreJobs, 10_000)', 'setInterval(processRestoreJobs, 500)');
+    if(file==='server.mjs')text=text.replace('setInterval(processRestoreJobs, 5_000)', 'setInterval(processRestoreJobs, 500)');
     await writeFile(join(scratch,file),text);
   }
   await writeFile(join(scratch,'loopback-only.mjs'),`import {createConnection as connect} from 'node:net';
@@ -334,7 +340,7 @@ try {
     assert.equal(result.rooms[0].thermostats[0].week.Freitag.length,9);
     await post(route,{...input,rooms:[{cube:second,roomId:1}],preview:true},400);
   });
-  await test('Restore bei vollem Funkbudget pausiert auch nach Neustart',async()=>{
+  await test('Restore pausiert nach Neustart, liest früh nach und sendet erst nach 90 Sekunden erneut',async()=>{
     c.duty=100;
     const input={id:originalBackup.id,weeksOnly:true};
     const preview=await post(backup,{...input,action:'preview'});
@@ -347,12 +353,42 @@ try {
     assert.equal(c.log.filter(line=>line==='s:').length,queued);
     c.duty=2;
     const file=join(settings,'cube-restore-job-'+first+'.json');
-    for(let i=0;i<3;i++){
+    const readJob=async()=>JSON.parse(await readFile(file,'utf8'));
+    async function checkNow(fields={}){
       const current=JSON.parse(await readFile(file,'utf8'));
-      current.nextAt=0;await writeJson(file,current);
-      await until(async()=>{const {job}=await get(backup+'&job=1');return job.state==='done'||(job.nextCheckAt>0&&job.state==='verifying');},'Restore wurde nicht fortgesetzt');
+      const temporary=file+'.test';
+      await writeJson(temporary,{...current,...fields,nextAt:0});
+      await rename(temporary,file);
+      return until(async()=>{
+        const state=await readJob();
+        return state.state==='done'||(state.nextAt>0&&state.state==='verifying') ? state : null;
+      },'Restore wurde nicht fortgesetzt');
     }
-    assert.equal((await get(backup+'&job=1')).job.state,'done');
+    c.heldWeekWrites=[];
+    try {
+      const firstSend=await checkNow();
+      assert.equal(c.heldWeekWrites.length,1);
+      assert.equal(firstSend.retryAt-firstSend.nextAt,80_000);
+
+      const readOnly=await checkNow();
+      assert.equal(readOnly.lastKey,firstSend.lastKey);
+      assert.equal(readOnly.retryAt,firstSend.retryAt);
+      assert.equal(c.heldWeekWrites.length,1);
+
+      const retried=await checkNow({retryAt:Date.now()-1});
+      assert.equal(retried.lastKey,firstSend.lastKey);
+      assert.equal(retried.attempts,2);
+      assert.equal(c.heldWeekWrites.length,2);
+
+      c.heldWeekWrites[0]();
+      const nextDay=await checkNow();
+      assert.notEqual(nextDay.lastKey,firstSend.lastKey);
+      assert.equal(nextDay.attempts,1);
+      assert.equal(c.heldWeekWrites.length,3);
+
+      c.heldWeekWrites[2]();
+      assert.equal((await checkNow()).state,'done');
+    } finally { delete c.heldWeekWrites; }
   });
   await test('Restore abbrechen und offene Änderungen erhalten',async()=>{
     const route='/week-program';
