@@ -1,6 +1,5 @@
 services:
   max-manager:
-    container_name: max-manager
     image: node:24-alpine
     restart: unless-stopped
     healthcheck:

@@ -9,7 +9,7 @@ MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. D
 - Docker mit dem Compose-Plugin (`docker compose version`).
 - Git zum Klonen des Projekts (`git --version`).
 - Die IPv4-Adressen deiner Cubes. Der Container muss sie über TCP-Port `62910` erreichen können.
-- Port `8080` muss an der gewählten Adresse des Docker-Hosts frei sein. Compose legt den Container mit dem Namen `max-manager` an.
+- Port `8080` muss an der gewählten Adresse des Docker-Hosts frei sein.
 
 ### Erststart
 
@@ -60,7 +60,7 @@ Standardmäßig liegen die Daten auf dem Docker-Host in `./data`. Docker bindet 
 
 Für einen anderen Speicherort setze `MAX_MANAGER_DATA_DIR` in `.env` auf den gewünschten Pfad auf dem Docker-Host. Zur Übernahme einer bestehenden Installation verwendest du eine Kopie ihres Datenverzeichnisses mit `settings/`, `snapshots/` und gegebenenfalls den Dateien `max-inventory.json` und `max-schedules.json` auf der obersten Ebene. Verwende dieselben Cube-Adressen wie zuvor. Prüfe nach dem Start die Cube-Namen, Raumreihenfolgen und die Sicherungsliste unter **Backup & Restore**.
 
-Lass vor einem Wechsel laufende Rücksicherungen abschließen. Stoppe vor dem Start der neuen Instanz den bisherigen MAX! Manager, wenn beide dieselben Cubes ansprechen würden. Auf demselben Docker-Host muss der Containername `max-manager` für die neue Instanz frei sein. Ein gestoppter Container belegt seinen Namen weiterhin.
+Lass vor einem Wechsel laufende Rücksicherungen abschließen. Stoppe vor dem Start der neuen Instanz den bisherigen MAX! Manager, wenn beide dieselben Cubes ansprechen würden. Für einen Test auf demselben Docker-Host verwende einen eigenen Projektordner. Docker Compose benennt den Container anhand des Projekts.
 
 ### Diagnose
 
