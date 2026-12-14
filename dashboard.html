@@ -172,7 +172,8 @@
   <h1>MAX! Manager</h1>
   <p id="status" role="status">Sicherung wird geladen …</p>
 </header>
-<nav id="dashboard-tabs" hidden><a href="/">Live</a> <a href="/?tab=backup">Backup &amp; Restore</a> <a href="/?tab=setup">Ersteinrichtung</a></nav>
+<nav id="dashboard-tabs" hidden><a href="/">Live</a> <a href="/?tab=backup">Backup &amp; Restore</a> <a href="/?tab=setup">Ersteinrichtung</a> <a href="/?tab=diagnostics">Protokoll</a></nav>
+<section id="diagnostics-page" hidden></section>
 <section id="cube-setup" hidden></section>
 <section id="cube-backups" hidden></section>
 <section id="dashboard-view">
@@ -256,11 +257,12 @@
     const selected = page.searchParams.get('snapshot');
     const backupTab = location.protocol !== 'file:' && (page.searchParams.get('tab') === 'backup' || selected !== null);
     const setupTab = location.protocol !== 'file:' && page.searchParams.get('tab') === 'setup';
-    const liveTab = location.protocol !== 'file:' && !backupTab && !setupTab;
+    const diagnosticsTab = location.protocol !== 'file:' && page.searchParams.get('tab') === 'diagnostics';
+    const liveTab = location.protocol !== 'file:' && !backupTab && !setupTab && !diagnosticsTab;
     const tabs = document.querySelector('#dashboard-tabs');
     tabs.hidden = location.protocol === 'file:';
-    tabs.querySelectorAll('a')[setupTab ? 2 : backupTab ? 1 : 0].setAttribute('aria-current', 'page');
-    document.querySelector('#dashboard-view').hidden = setupTab || (backupTab && selected === null);
+    tabs.querySelectorAll('a')[diagnosticsTab ? 3 : setupTab ? 2 : backupTab ? 1 : 0].setAttribute('aria-current', 'page');
+    document.querySelector('#dashboard-view').hidden = diagnosticsTab || setupTab || (backupTab && selected === null);
     const compare = page.searchParams.get('compare');
     const offline = location.protocol === 'file:';
     const { inventory, schedules, history = [], active: activeId } = offline
@@ -276,7 +278,7 @@
     const date = new Intl.DateTimeFormat('de-DE', {
       dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Europe/Berlin',
     });
-    status.textContent = liveTab ? 'Live-Ansicht' : setupTab ? 'Zeitzone und Uhrzeit einstellen' : backupTab && selected === null
+    status.textContent = diagnosticsTab ? 'Diagnoseprotokoll' : liveTab ? 'Live-Ansicht' : setupTab ? 'Zeitzone und Uhrzeit einstellen' : backupTab && selected === null
       ? 'Sicherungen pro Cube verwalten' : 'Sicherung vom ' + date.format(new Date(inventory.captured_at));
     if (backupTab && selected !== null && history.length) {
       const picker = document.querySelector('#history');
@@ -2102,6 +2104,36 @@
         + (radio.checkedAt ? ' · gemessen ' + date.format(new Date(radio.checkedAt)) : '');
     }
 
+    function showDiagnostics() {
+      const section = document.querySelector('#diagnostics-page');
+      const refresh = element('button', 'Protokoll aktualisieren');
+      const notice = element('p', '');
+      notice.setAttribute('role', 'status');
+      const list = element('ul', '');
+      section.append(element('h2', 'Cube-Diagnose'),
+        element('p', 'Zustandswechsel, Verbindungsfehler und Cube-Befehle. Das Protokoll speichert heute und gestern, mit bis zu 128 KiB pro Tag.'),
+        refresh, notice, list);
+      section.hidden = false;
+
+      async function update() {
+        refresh.disabled = true;
+        notice.textContent = 'Protokoll wird geladen …';
+        try {
+          const { entries } = await load('/diagnostics');
+          list.replaceChildren(...entries.map(({ at, cube: host, event, message, previousAt }) =>
+            element('li', [date.format(new Date(at)), host ? cubeName(host) + ' (' + host + ')' : 'MAX! Manager', event, message,
+              previousAt && 'Vorherige Abfrage ' + date.format(new Date(previousAt))].filter(Boolean).join(' · '))));
+          notice.textContent = entries.length ? entries.length + ' Einträge · neueste zuerst' : 'Noch keine Einträge vorhanden.';
+        } catch {
+          notice.textContent = 'Das Diagnoseprotokoll konnte nicht geladen werden.';
+        } finally {
+          refresh.disabled = false;
+        }
+      }
+      refresh.addEventListener('click', update);
+      void update();
+    }
+
     function showBackupTab() {
       const panel = document.querySelector('#cube-backups');
       panel.hidden = false;
@@ -2545,6 +2577,7 @@
       panel.append(enrollment);
     }
 
+    if (diagnosticsTab) showDiagnostics();
     if (setupTab) showSetup();
     if (backupTab && selected === null && !setupTab) showBackupTab();
     if (showLive) {

@@ -120,17 +120,64 @@ export function readCubeIdentity(lines) {
   return { serial, address: address.toUpperCase(), firmwareCode: firmwareCode.toUpperCase() };
 }
 
+let diagnostics;
+
+export function setCubeDiagnostics(logger) {
+  diagnostics = logger;
+}
+
+function observeMetadata(host, lines) {
+  if (!diagnostics) return;
+  const configurations = lines.filter(line => line.startsWith('C:')).length;
+  let message;
+  try {
+    const { data } = readMetadata(lines);
+    message = readRooms(data).length + ' Räume, ' + readDevices(data).length + ' Geräte';
+  } catch (error) {
+    message = lines.includes('M:') ? 'Der Cube meldet leere Raummetadaten'
+      : error instanceof TypeError ? 'Ungültige Namen in den Metadaten' : error.message;
+  }
+  diagnostics.observe(host, 'Live-Abfrage', message + ' · ' + configurations + ' Konfigurationsblöcke');
+}
+
+function commandName(data) {
+  if (data.startsWith('s:')) {
+    const code = Buffer.from(data.slice(2).trim(), 'base64')[2];
+    return ({ 0x10: 'Wochenplan', 0x11: 'Gerätekonfiguration', 0x12: 'Gerätekonfiguration',
+      0x20: 'Geräte verknüpfen', 0x21: 'Geräteverknüpfung lösen',
+      0x22: 'Gerät einem Raum zuordnen', 0x82: 'Thermostat-Display' })[code] ?? 'Funkbefehl';
+  }
+  return ({ 'm:': 'Raum- und Gerätemetadaten schreiben', 'n:': 'Anlernmodus starten',
+    'x:': 'Anlernmodus beenden', 't:': 'Gerät entfernen',
+    'v:': 'Cube-Uhr einstellen', 'r:': 'Gerätefehler quittieren' })[data.slice(0, 2)];
+}
+
 export async function cubeSession(host, expected, complete, timeoutMs = 6000) {
   const socket = createConnection({ host, port: 62910 });
   const reader = createInterface({ input: socket, crlfDelay: Infinity });
   const timeout = setTimeout(() => socket.destroy(new Error('Zeitlimit beim Cube-Zugriff')), timeoutMs);
   const lines = [];
   let identified = false;
+  let received = false;
+  let lastCommand;
+  const writer = {
+    write(data, ...options) {
+      if (diagnostics) {
+        lastCommand = commandName(data);
+        if (lastCommand) diagnostics.record(host, 'Befehl', lastCommand + ' · an Cube gesendet');
+      }
+      return socket.write(data, ...options);
+    },
+  };
   try {
     const iterator = reader[Symbol.asyncIterator]();
     async function readLine() {
       const { value, done } = await iterator.next();
       if (done) throw new Error('Cube hat die Verbindung beendet');
+      if (lastCommand && /^S:[0-9a-f]{2},[01],[0-9a-f]{2}$/i.test(value)) {
+        diagnostics.record(host, 'Cube-Rückmeldung', lastCommand + ' · ' + value);
+        lastCommand = undefined;
+      }
       return value;
     }
     for (;;) {
@@ -144,7 +191,9 @@ export async function cubeSession(host, expected, complete, timeoutMs = 6000) {
       }
       lines.push(line);
       if (line.startsWith('L:') && identified) {
-        const result = await complete(lines, socket, readLine);
+        received = true;
+        observeMetadata(host, lines);
+        const result = await complete(lines, writer, readLine);
         await new Promise((resolve, reject) => {
           const fail = error => reject(error);
           socket.once('error', fail);
@@ -157,6 +206,10 @@ export async function cubeSession(host, expected, complete, timeoutMs = 6000) {
       }
     }
 
+  } catch (error) {
+    if (!received) diagnostics?.observe(host, 'Verbindungsfehler',
+      (error.code ?? error.message) + (lines.includes('M:') ? ' · Leere Raummetadaten empfangen' : ''));
+    throw error;
   } finally {
     clearTimeout(timeout);
     reader.close();

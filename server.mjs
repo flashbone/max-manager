@@ -6,7 +6,7 @@ import { applyWeekPlan, buildWeekPlan, normalizeScheduleChanges, weekRadioStatus
 import { decodeConfigurations, thermostatConfiguration } from './decode-configuration.mjs';
 import { createHash, randomUUID } from 'node:crypto';
 import { applyConfiguration, buildConfigurationPlan, validateChanges } from './write-configuration.mjs';
-import { cubeSession, metadataNames, readCubeIdentity, readMetadata, readDevices, readRooms, renameDevice, renameRoom } from './cube-metadata.mjs';
+import { cubeSession, metadataNames, readCubeIdentity, readMetadata, readDevices, readRooms, renameDevice, renameRoom, setCubeDiagnostics } from './cube-metadata.mjs';
 import { decodeStatus, deviceStatus } from './decode-status.mjs';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -14,6 +14,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, sep } from 'node:path';
 import { readCubeHosts } from './cube-hosts.mjs';
 import { createServer } from 'node:http';
+import { createDiagnostics } from './diagnostics.mjs';
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 
 const cubeHosts = readCubeHosts();
@@ -972,6 +973,7 @@ async function roomTemperature(request, response) {
     const script = fileURLToPath(new URL('set-room-temperature.mjs', import.meta.url));
     const { stdout } = await withCube(async () => {
       await cubeIdentity(cubeHost);
+      if (target !== null || mode) diagnostics.record(cubeHost, 'Raumsteuerung', 'Sollwert oder Betriebsmodus angefordert');
       return run(process.execPath,
         [script, fileURLToPath(identityFile(cubeHost)), cubeHost, '--room-id=' + roomId,
           target === null ? (mode ? '--mode' : '--read') : String(target), mode],
@@ -1003,6 +1005,10 @@ function startPolling() {
 
 const host = process.env.HOST ?? '127.0.0.1';
 const port = Number(process.env.PORT ?? 8080);
+const diagnostics = createDiagnostics(settingsRoot);
+setCubeDiagnostics(diagnostics);
+diagnostics.record(null, 'Dienst', 'MAX! Manager gestartet.');
+setInterval(() => { void diagnostics.prune(); }, 60 * 60_000).unref();
 setInterval(processRestoreJobs, 5_000).unref();
 
 createServer(async (request, response) => {
@@ -1016,6 +1022,10 @@ createServer(async (request, response) => {
     return json(response, 403, { error: 'Zugriff nur aus dem Heimnetz.' });
   }
   const url = new URL(request.url, 'http://localhost');
+  if (request.method === 'GET' && url.pathname === '/diagnostics') {
+    try { return json(response, 200, { entries: await diagnostics.entries() }); }
+    catch { return json(response, 503, { error: 'Das Diagnoseprotokoll konnte nicht geladen werden.' }); }
+  }
   if (url.pathname === '/cube-backup') {
     try { await cubeBackup(request, response, url); }
     catch (error) { json(response, error.code === 'ENOENT' ? 404 : 409, { error: error.message }); }

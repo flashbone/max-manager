@@ -21,6 +21,7 @@ services:
     volumes:
       - "${MAX_MANAGER_DATA_DIR:-./data}:/data"
       - ./server.mjs:/app/server.mjs:ro
+      - ./diagnostics.mjs:/app/diagnostics.mjs:ro
       - ./cube-hosts.mjs:/app/cube-hosts.mjs:ro
       - ./dashboard.html:/app/dashboard.html:ro
       - ./set-room-temperature.mjs:/app/set-room-temperature.mjs:ro

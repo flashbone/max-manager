@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
+import { createDiagnostics } from '../diagnostics.mjs';
 
 const source = resolve(process.argv[2] ?? fileURLToPath(new URL('../', import.meta.url)));
 const scratch = await mkdtemp(join(tmpdir(), 'max-manager-release-'));
@@ -202,8 +203,31 @@ try {
     try {
       assert.equal((await fetch(origin+'/healthz')).status,204);
       assert.equal((await fetch(origin+'/')).status,403);
-      assert.deepEqual(await readdir(join(data,'settings')),[]);
+      assert.ok((await readdir(join(data,'settings'))).every(name=>/^diagnostics-.*[.]jsonl$/.test(name)));
     } finally { await stop(); }
+  });
+  await test('Diagnoseprotokoll erkennt Zustandswechsel und begrenzt die Datei und Aufbewahrung', async () => {
+    const directory = join(scratch, 'diagnostics');
+    await mkdir(directory);
+    let at = new Date('2026-03-28T23:50:00Z');
+    const logger = createDiagnostics(pathToFileURL(directory + '/'), { now: () => at, maxBytes: 512 });
+    logger.observe(first, 'Live-Abfrage', '2 Räume, 4 Geräte');
+    at = new Date('2026-03-28T23:51:00Z');
+    logger.observe(first, 'Live-Abfrage', '2 Räume, 4 Geräte');
+    at = new Date('2026-03-28T23:52:00Z');
+    logger.observe(first, 'Live-Abfrage', 'Leere Raummetadaten');
+    const entries = await logger.entries();
+    assert.equal(entries.length, 2);
+    assert.equal(entries[0].previousAt, '2026-03-28T23:51:00.000Z');
+    at = new Date('2026-03-29T22:10:00Z');
+    for (let index = 0; index < 15; index++) logger.record(first, 'Befehl', 'Test ' + index + ' · ä'.repeat(10));
+    assert.match((await logger.entries())[0].message, /^Test 14/);
+    const files = await readdir(directory);
+    assert.deepEqual(files.sort(), ['diagnostics-2026-03-29.jsonl', 'diagnostics-2026-03-30.jsonl']);
+    assert.ok((await readFile(join(directory, 'diagnostics-2026-03-30.jsonl'))).length <= 512);
+    at = new Date('2026-03-30T22:10:00Z');
+    await logger.prune();
+    assert.deepEqual(await readdir(directory), ['diagnostics-2026-03-30.jsonl']);
   });
   await test('Erststart ohne Dateien mit einem Cube, Ersteinrichtung und erste Sicherung',async()=>{
     await freshStart([first],'fresh-one',async data=>{
@@ -234,6 +258,9 @@ try {
       assert.equal(live[first].info.serial,c.info.serial);
       assert.equal(live[second].info.serial,other.info.serial);
       assert.ok(Object.keys(live[first].weeks).length);
+      const { entries } = await get('/diagnostics');
+      for (const host of [first, second]) assert.ok(entries.some(entry => entry.cube === host && /Räume/.test(entry.message)));
+      assert.ok(entries.every(entry => !entry.message.includes(c.info.serial)));
     });
   });
   await test('Leeren Cube ohne Sicherung einrichten und erstes Gerät zuordnen',async()=>{
@@ -249,6 +276,9 @@ try {
         const assigned=await post('/device-enrollment',{...request,action:'assign',address:item.address,
           serial:item.serial,newRoom:'Erster Raum'});
         assert.equal(assigned.roomName,'Erster Raum');
+        const { entries } = await get('/diagnostics');
+        assert.ok(entries.some(entry => entry.cube === first && entry.message.includes('leere Raummetadaten')));
+        assert.ok(entries.some(entry => entry.cube === first && entry.event === 'Befehl' && entry.message.includes('Gerätemetadaten schreiben')));
         assert.equal((await post(backup,{action:'capture'},201)).backup.devices,1);
       });
     } finally { Object.assign(c,previous); }

@@ -74,6 +74,10 @@ Lass vor einem Wechsel laufende Rücksicherungen abschließen. Stoppe vor dem St
 
 ### Diagnose
 
+Der Reiter **Protokoll** zeigt Zustandswechsel der Cubes, Verbindungsfehler und gesendete Befehle. Anhand der Zeitstempel lässt sich eingrenzen, wann ein Cube zuletzt Raumdaten geliefert hat. Der Reiter verwendet die bereits aufgezeichneten Daten und löst selbst keine Cube-Abfrage aus.
+
+MAX! Manager speichert das Protokoll im Unterordner `settings` des Datenverzeichnisses. Es bleiben der aktuelle und der vorherige Kalendertag in der Zeitzone Europe/Berlin erhalten, mit höchstens 128 KiB pro Tagesdatei. Bei Erreichen der Grenze werden die ältesten Einträge des Tages entfernt.
+
 ```sh
 docker compose ps
 docker compose logs --tail 60 max-manager
