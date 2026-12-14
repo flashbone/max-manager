@@ -1,6 +1,6 @@
 import { assignDevice, detectDevice, enrollmentOptions, manageDevice, manageRoom, setWallDisplay } from './device-enrollment.mjs';
 import { configureClock, readClock, zoneBytes } from './cube-clock.mjs';
-import { hasRestoreBudget, prepareRestore, restoreRadioLimits, restoreTask, restoreTasks, validateCubeBackup, validateRoomBackup } from './cube-backup.mjs';
+import { hasRestoreBudget, prepareRestore, restoreRadioLimits, restoreBatch, restoreTasks, validateCubeBackup, validateRoomBackup } from './cube-backup.mjs';
 import { decodeWeek } from './week-program.mjs';
 import { applyWeekPlan, buildWeekPlan, normalizeScheduleChanges, weekRadioStatus } from './write-week-program.mjs';
 import { decodeConfigurations, thermostatConfiguration } from './decode-configuration.mjs';
@@ -309,48 +309,56 @@ async function processRestoreJob(host, job) {
     return;
   }
 
-  const task = tasks[0];
-  const radio = task.key === 'names' ? null : restoreRadioReading(live);
   const now = Date.now();
-  // Older queued jobs used nextAt as their only retry deadline.
-  const retryAt = job.retryAt ?? job.nextAt;
-  if (task.key === job.lastKey && now < retryAt) {
-    await saveRestoreJob(host, { ...job, state: 'verifying', radio, pending, keys, errors: 0, retryAt,
-      nextAt: Math.min(now + restoreReadInterval, retryAt),
-      message: 'Wartet auf die Bestätigung für ' + task.name + ' …' });
+  // Older queued jobs tracked only the last task.
+  const legacyAttempts = job.lastKey ? { [job.lastKey]: { count: job.attempts, retryAt: job.retryAt ?? job.nextAt } } : {};
+  const history = job.sendHistory ?? legacyAttempts;
+  const sendHistory = Object.fromEntries(keys.filter(key => history[key]).map(key => [key, history[key]]));
+  const ready = tasks.filter(task => (sendHistory[task.key]?.retryAt ?? 0) <= now);
+  const inFlight = tasks.filter(task => sendHistory[task.key]?.retryAt > now);
+  const radio = tasks.some(task => task.key !== 'names') ? restoreRadioReading(live) : null;
+  if (!ready.length) {
+    await saveRestoreJob(host, { ...job, state: 'verifying', radio, pending, keys, sendHistory, errors: 0,
+      nextAt: Math.min(now + restoreReadInterval, ...inFlight.map(task => sendHistory[task.key].retryAt)),
+      message: 'Wartet auf Bestätigung für ' + inFlight.length + ' ausstehende Änderungen …' });
     return;
   }
-  if (radio && !hasRestoreBudget(radio)) {
-    const reasons = [];
-    if (radio.duty >= restoreRadioLimits.pauseDuty) reasons.push('freies Funkbudget');
-    if (radio.slots < restoreRadioLimits.minSlots) reasons.push('freie Plätze in der Warteschlange');
-    await saveRestoreJob(host, { ...job, state: 'waiting', radio, pending, keys, errors: 0,
-      nextAt: Date.now() + 60_000, message: 'Wartet auf ' + reasons.join(' und ') + '.' });
-    return;
-  }
-  const attempts = task.key === job.lastKey ? job.attempts + 1 : 1;
-  if (attempts > 3) {
-    await saveRestoreJob(host, { ...job, active: false, state: 'error', radio, pending, keys,
+  const task = ready[0];
+  const count = key => sendHistory[key]?.count ?? 0;
+  if (count(task.key) >= 3) {
+    await saveRestoreJob(host, { ...job, active: false, state: 'error', radio, pending, keys, sendHistory,
       message: task.name + ' wurde nach drei Versuchen nicht bestätigt. Bitte erneut prüfen. ' + (job.lastMessage ?? '') });
     return;
   }
-  // On a restart during transmission allow for the write timeout and the retry delay.
-  const sending = { ...job, lastKey: task.key, attempts, radio, pending, keys, errors: 0,
-    state: 'sending', nextAt: now + restoreReadInterval, retryAt: now + 60_000 + restoreResendDelay,
-    message: 'Überträgt ' + task.name + ' …' };
+  if (task.key !== 'names' && !hasRestoreBudget(radio)) {
+    const reasons = [];
+    if (radio.duty >= restoreRadioLimits.pauseDuty) reasons.push('freies Funkbudget');
+    if (radio.slots < restoreRadioLimits.minSlots) reasons.push('freie Plätze in der Warteschlange');
+    await saveRestoreJob(host, { ...job, state: 'waiting', radio, pending, keys, sendHistory, errors: 0,
+      nextAt: now + (inFlight.length ? restoreReadInterval : 60_000), message: 'Wartet auf ' + reasons.join(' und ') + '.' });
+    return;
+  }
+  const batch = task.room ? ready.filter(item => item.room?.id === task.room.id && count(item.key) < 3) : [task];
+  const label = batch.length > 1 ? task.room.name + ' · ' + batch.length + ' Wochentage' : task.name;
+  // Persist the whole batch before writing in case the service stops mid-transfer.
+  const reserved = { ...sendHistory };
+  for (const item of batch) reserved[item.key] = { count: count(item.key) + 1, retryAt: now + 60_000 + restoreResendDelay };
+  const sending = { ...job, radio, pending, keys, errors: 0, sendHistory: reserved,
+    state: 'sending', nextAt: now + restoreReadInterval, message: 'Überträgt ' + label + ' …' };
   await saveRestoreJob(host, sending);
+  const sent = new Set();
   let result;
   try {
-    result = await restoreTask(host, identity, live, plan, task);
+    result = await restoreBatch(host, identity, live, plan, batch, key => sent.add(key));
   } catch (error) {
     result = { confirmed: false, message: error.message };
   }
   const checkedAt = Date.now();
-  await saveRestoreJob(host, { ...sending, state: 'verifying', lastMessage: result.message,
+  for (const key of sent) sendHistory[key] = { count: reserved[key].count, retryAt: checkedAt + restoreResendDelay };
+  await saveRestoreJob(host, { ...sending, state: 'verifying', lastMessage: result.message, sendHistory,
     nextAt: checkedAt + (result.confirmed ? 0 : restoreReadInterval),
-    retryAt: checkedAt + restoreResendDelay,
-    message: result.confirmed ? task.name + ' bestätigt. Prüft die nächsten Änderungen.'
-      : 'Wartet auf die Bestätigung für ' + task.name + ' …' });
+    message: result.confirmed ? label + ' bestätigt. Prüft die nächsten Änderungen.'
+      : (result.message ? label + ' · ' + result.message : 'Prüft die Bestätigung für ' + label + ' …') });
 }
 
 async function processRestoreJobs() {

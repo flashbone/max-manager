@@ -163,15 +163,32 @@ const restoreRadioChecks = {
   },
 };
 
-export async function restoreTask(host, identity, live, plan, task) {
+export async function restoreBatch(host, identity, live, plan, tasks, onSend) {
+  const [task] = tasks;
   const cube = { info: identity };
   if (task.configuration) {
+    onSend(task.key);
     return (await applyConfiguration(host, cube, [task.configuration], restoreRadioChecks))[0];
   }
   if (task.room) {
-    const plans = buildWeekPlan(live, { devices: task.devices }, [task.room.id], task.days);
-    return plans.length ? (await applyWeekPlan(host, cube, plans, restoreRadioChecks))[0] : { confirmed: true };
+    const days = Object.assign({}, ...tasks.map(item => item.days));
+    const keys = new Map(tasks.map(item => [Object.keys(item.days)[0], item.key]));
+    const plans = buildWeekPlan(live, { devices: task.devices }, [task.room.id], days);
+    if (!plans.length) return { confirmed: true };
+    return (await applyWeekPlan(host, cube, plans, {
+      ...restoreRadioChecks,
+      checkReply(reply, hasMore, command, nextCommand) {
+        restoreRadioChecks.checkReply(reply, hasMore);
+        if (!hasMore || command.day === nextCommand?.day) return;
+        const [, duty, slots] = /^S:([0-9a-f]{2}),0,([0-9a-f]{2})$/i.exec(reply.trim());
+        if (!hasRestoreBudget({ duty: parseInt(duty, 16), slots: parseInt(slots, 16) })) {
+          throw new Error('Funkreserve erreicht. Weitere Tage bleiben eingeplant.');
+        }
+      },
+      onSend: command => onSend(keys.get(command.day)),
+    }))[0];
   }
+  onSend(task.key);
   await restoreVerifiedMetadata(host, identity, plan.before, plan.after);
   return { confirmed: true };
 }

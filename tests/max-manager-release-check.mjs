@@ -120,6 +120,7 @@ function send(c,socket,command) {
     };
     if(c.heldWeekWrites) c.heldWeekWrites.push(update);
     else update();
+    if (c.weekReplyDuty != null) c.duty = c.weekReplyDuty;
   }
   if(code===0x22){d.roomId=data[0];bytes[5]=data[0];}
   if(code===0x82)d.display=data[0];
@@ -370,7 +371,11 @@ try {
     assert.equal(result.rooms[0].thermostats[0].week.Freitag.length,9);
     await post(route,{...input,rooms:[{cube:second,roomId:1}],preview:true},400);
   });
-  await test('Restore pausiert nach Neustart, liest früh nach und sendet erst nach 90 Sekunden erneut',async()=>{
+  await test('Restore bündelt Tage, pausiert nach Neustart und wiederholt nur offene Tage nach 90 Sekunden',async()=>{
+    const route='/week-program';
+    const extraDay={cube:first,rooms:[{cube:first,roomId:1}],days:{Montag:[{until:'24:00',temperatureC:26}]}};
+    const dayPreview=await post(route,{...extraDay,preview:true});
+    await post(route,{...extraDay,token:dayPreview.token});
     c.duty=100;
     const input={id:originalBackup.id,weeksOnly:true};
     const preview=await post(backup,{...input,action:'preview'});
@@ -397,28 +402,58 @@ try {
     c.heldWeekWrites=[];
     try {
       const firstSend=await checkNow();
-      assert.equal(c.heldWeekWrites.length,1);
-      assert.equal(firstSend.retryAt-firstSend.nextAt,80_000);
+      assert.equal(c.heldWeekWrites.length,2);
+      const keys=Object.keys(firstSend.sendHistory);
+      assert.equal(keys.length,2);
+      assert.ok(keys.every(key=>key.startsWith('week-1-')));
+      assert.equal(firstSend.sendHistory[keys[0]].retryAt-firstSend.nextAt,80_000);
+
+      const nextRoom=await checkNow();
+      assert.equal(c.heldWeekWrites.length,3);
+      assert.deepEqual(nextRoom.sendHistory[keys[0]],firstSend.sendHistory[keys[0]]);
+      assert.ok(Object.keys(nextRoom.sendHistory).some(key=>key.startsWith('week-2-')));
 
       const readOnly=await checkNow();
-      assert.equal(readOnly.lastKey,firstSend.lastKey);
-      assert.equal(readOnly.retryAt,firstSend.retryAt);
-      assert.equal(c.heldWeekWrites.length,1);
-
-      const retried=await checkNow({retryAt:Date.now()-1});
-      assert.equal(retried.lastKey,firstSend.lastKey);
-      assert.equal(retried.attempts,2);
-      assert.equal(c.heldWeekWrites.length,2);
-
-      c.heldWeekWrites[0]();
-      const nextDay=await checkNow();
-      assert.notEqual(nextDay.lastKey,firstSend.lastKey);
-      assert.equal(nextDay.attempts,1);
+      assert.deepEqual(readOnly.sendHistory,nextRoom.sendHistory);
       assert.equal(c.heldWeekWrites.length,3);
 
+      c.heldWeekWrites[0]();
+      const retryKey=keys[1];
+      const retried=await checkNow({sendHistory:{...readOnly.sendHistory,
+        [retryKey]:{...readOnly.sendHistory[retryKey],retryAt:Date.now()-1}}});
+      assert.equal(retried.sendHistory[keys[0]],undefined);
+      assert.equal(retried.sendHistory[retryKey].count,2);
+      assert.equal(c.heldWeekWrites.length,4);
+
       c.heldWeekWrites[2]();
+      c.heldWeekWrites[3]();
       assert.equal((await checkNow()).state,'done');
     } finally { delete c.heldWeekWrites; }
+  });
+  await test('Restore pausiert zwischen Wochentagen an der Funkreserve',async()=>{
+    const route='/week-program';
+    const days=Object.fromEntries(['Montag','Dienstag'].map(day=>[day,[{until:'24:00',temperatureC:26}]]));
+    const input={cube:first,rooms:[{cube:first,roomId:1}],days};
+    const edit=await post(route,{...input,preview:true});
+    await post(route,{...input,token:edit.token});
+    const request={id:originalBackup.id,weeksOnly:true,roomId:1};
+    const preview=await post(backup,{...request,action:'preview'});
+    const commands=()=>c.log.filter(line=>line==='s:').length;
+    const before=commands();
+    c.weekReplyDuty=75;
+    try {
+      await post(backup,{...request,action:'restore',token:preview.token},202);
+      await until(async()=>{const {job}=await get(backup+'&job=1');return job?.state==='verifying';},'Restore hat das erste Paket nicht verarbeitet');
+      assert.equal(commands(),before+1);
+      const file=join(settings,'cube-restore-job-'+first+'.json');
+      const current=JSON.parse(await readFile(file,'utf8'));
+      assert.equal(Object.keys(current.sendHistory).length,1);
+      await post(backup,{action:'cancel-restore'});
+    } finally {delete c.weekReplyDuty;c.duty=2;}
+    const second=await post(backup,{...request,action:'preview'});
+    await post(backup,{...request,action:'restore',token:second.token},202);
+    await until(async()=>{const {job}=await get(backup+'&job=1');return job?.state==='done';},'Restore hat den offenen Tag nicht übernommen');
+    assert.equal(commands(),before+2);
   });
   await test('Restore abbrechen und offene Änderungen erhalten',async()=>{
     const route='/week-program';

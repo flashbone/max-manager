@@ -39,10 +39,10 @@ function encodeDay(day, periods) {
     const [hour, minute] = until.split(':').map(Number);
     data.writeUInt16BE((temperatureC * 2 << 9) | ((hour * 60 + minute) / 5), index * 2);
   }
-  const commands = [{ code: 0x10, flags: 4, label: day + ' · Zeitfenster 1–7',
+  const commands = [{ code: 0x10, flags: 4, day, label: day + ' · Zeitfenster 1–7',
     payload: Buffer.concat([Buffer.from([dayIndex]), data.subarray(0, 14)]) }];
   if (periods.length > 7) {
-    commands.push({ code: 0x10, flags: 4, label: day + ' · Zeitfenster 8–13',
+    commands.push({ code: 0x10, flags: 4, day, label: day + ' · Zeitfenster 8–13',
       payload: Buffer.concat([Buffer.from([dayIndex | 0x10]), data.subarray(14)]) });
   }
   return commands;
@@ -91,7 +91,7 @@ export function weekRadioStatus(lines) {
   return { duty: Number.parseInt(fields[5], 16), slots: Number.parseInt(fields[6], 16) };
 }
 
-export async function applyWeekPlan(host, cube, plans, { checkStart, checkReply } = {}) {
+export async function applyWeekPlan(host, cube, plans, { checkStart, checkReply, onSend } = {}) {
   const guards = plans.flatMap(plan => plan.guards);
   const { records, outcome } = await sendConfigurationCommands(host, cube, plans, guards, 50_000, (live, lines) => {
     checkStart?.(lines);
@@ -103,14 +103,14 @@ export async function applyWeekPlan(host, cube, plans, { checkStart, checkReply 
       const count = [...live.values()].filter(item => item.roomId === plan.roomId && isThermostat(item)).length;
       if (count !== plan.guards.length) throw new Error('Thermostat-Zuordnung hat sich geändert.');
     }
-  }, (reply, hasMore) => {
-    checkReply?.(reply, hasMore);
+  }, (reply, hasMore, command, nextCommand) => {
+    checkReply?.(reply, hasMore, command, nextCommand);
     if (!hasMore) return;
     const match = /^S:([0-9a-f]{2}),0,([0-9a-f]{2})$/i.exec(reply.trim());
     if (match && (Number.parseInt(match[1], 16) >= 100 || Number.parseInt(match[2], 16) === 0)) {
       throw new Error('Funkbudget oder Warteschlange voll. Keine weiteren Wochenplanbefehle gesendet (' + reply + ').');
     }
-  });
+  }, false, onSend);
   return plans.map(plan => {
     const thermostats = plan.guards.map(({ device }) => {
       let week;

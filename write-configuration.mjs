@@ -66,7 +66,7 @@ export function buildConfigurationPlan(lines, devices, changes) {
   });
 }
 
-export async function sendConfigurationCommands(host, cube, plans, guards = plans, timeoutMs = 35_000, checkTopology, checkReply, continueOnRejection = false) {
+export async function sendConfigurationCommands(host, cube, plans, guards = plans, timeoutMs = 35_000, checkTopology, checkReply, continueOnRejection = false, onSend) {
   const outcome = new Map();
   try {
     await cubeSession(host, cube.info, async (lines, socket, readLine) => {
@@ -81,9 +81,11 @@ export async function sendConfigurationCommands(host, cube, plans, guards = plan
       let remaining = plans.reduce((count, plan) => count + plan.commands.length, 0);
       for (const { device, commands } of plans) {
         outcome.set(device.address, 'gesendet');
-        for (const { code, payload, flags = 0, label, roomId = device.roomId } of commands) {
+        for (const [index, command] of commands.entries()) {
+          const { code, payload, flags = 0, label, roomId = device.roomId } = command;
           const header = Buffer.concat([Buffer.from([0, flags, code, 0, 0, 0]),
             Buffer.from(device.address, 'hex'), Buffer.from([roomId])]);
+          onSend?.(command);
           socket.write('s:' + Buffer.concat([header, payload]).toString('base64') + '\r\n');
           let reply;
           do { reply = await readLine(); } while (!reply.startsWith('S:'));
@@ -97,7 +99,7 @@ export async function sendConfigurationCommands(host, cube, plans, guards = plan
             await delay(250);
             break;
           }
-          checkReply?.(reply, --remaining > 0);
+          checkReply?.(reply, --remaining > 0, command, commands[index + 1]);
           await delay(250);
         }
       }
