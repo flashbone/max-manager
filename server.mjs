@@ -224,8 +224,13 @@ async function readCubeStatus(host, identity) {
   });
 }
 
+const livePollInterval = 30_000;
+let lastLivePoll = -Infinity;
+
 async function pollStatuses() {
-  if (polling) return;
+  const now = performance.now();
+  if (polling || now - lastLivePoll < livePollInterval) return;
+  lastLivePoll = now;
   polling = true;
   try {
     for (const host of cubeHosts) {
@@ -1004,13 +1009,6 @@ async function roomTemperature(request, response) {
   }
 }
 
-let timer;
-function startPolling() {
-  if (timer) return;
-  timer = setInterval(pollStatuses, 30_000).unref();
-  void pollStatuses();
-}
-
 const host = process.env.HOST ?? '127.0.0.1';
 const port = Number(process.env.PORT ?? 8080);
 const diagnostics = createDiagnostics(settingsRoot);
@@ -1058,7 +1056,7 @@ createServer(async (request, response) => {
   }
   if (request.method === 'GET' && url.pathname === '/cube-hosts') return json(response, 200, { hosts: cubeHosts });
   if (request.method === 'GET' && url.pathname === '/live-status') {
-    if (url.searchParams.get('start') === '1') startPolling();
+    if (url.searchParams.get('start') === '1') void pollStatuses();
     return json(response, 200, liveStatus);
   }
   if (request.method === 'POST' && url.pathname === '/device-management') {

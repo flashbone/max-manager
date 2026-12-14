@@ -2581,8 +2581,12 @@
     if (setupTab) showSetup();
     if (backupTab && selected === null && !setupTab) showBackupTab();
     if (showLive) {
-      void loadLive(true);
-      setInterval(() => loadLive(true), 5000);
+      function refreshVisibleLive() {
+        if (document.visibilityState === 'visible') void loadLive(true);
+      }
+      refreshVisibleLive();
+      setInterval(refreshVisibleLive, 5000);
+      document.addEventListener('visibilitychange', refreshVisibleLive);
     }
   } catch (error) {
     status.textContent = 'Sicherung konnte nicht geladen werden. ' + error.message;

@@ -144,7 +144,8 @@ try {
     if(!/\.(mjs|html)$/.test(file))continue;
     let text=await readFile(join(source,file),'utf8');
     if(['cube-metadata.mjs','set-room-temperature.mjs','refresh-snapshot.mjs'].includes(file)) text=text.replace("from 'node:net'", "from './loopback-only.mjs'");
-    if(file==='server.mjs')text=text.replace('setInterval(processRestoreJobs, 5_000)', 'setInterval(processRestoreJobs, 500)');
+    if(file==='server.mjs')text=text.replace('setInterval(processRestoreJobs, 5_000)', 'setInterval(processRestoreJobs, 500)')
+      .replace('const livePollInterval = 30_000;', 'const livePollInterval = Number(process.env.MAX_MANAGER_TEST_LIVE_INTERVAL ?? 30_000);');
     await writeFile(join(scratch,file),text);
   }
   await writeFile(join(scratch,'loopback-only.mjs'),`import {createConnection as connect} from 'node:net';
@@ -229,6 +230,33 @@ try {
     at = new Date('2026-03-30T22:10:00Z');
     await logger.prune();
     assert.deepEqual(await readdir(directory), ['diagnostics-2026-03-30.jsonl']);
+  });
+  await test('Live-Abfrage läuft nur auf Anfrage und bündelt gleichzeitige Anfragen', async () => {
+    const data = join(scratch, 'live-on-demand');
+    const requests = () => c.log.filter(line => line === 'q:').length;
+    await start({MAX_MANAGER_CUBES:first, MAX_MANAGER_DATA_DIR:data, MAX_MANAGER_TEST_LIVE_INTERVAL:'300'});
+    try {
+      const idle = requests();
+      await get('/live-status');
+      await get('/diagnostics');
+      await delay(350);
+      assert.equal(requests(), idle);
+
+      await Promise.all([get('/live-status?start=1'), get('/live-status?start=1')]);
+      const firstReading = await until(async () => (await get('/live-status')).cubes[first]?.checkedAt,
+        'Live-Abfrage wurde nicht gestartet');
+      assert.equal(requests(), idle + 2); // Erste Abfrage ermittelt die Identität und liest dann den Status.
+      await get('/live-status?start=1');
+      await delay(400);
+      assert.equal(requests(), idle + 2);
+
+      await Promise.all([get('/live-status?start=1'), get('/live-status?start=1')]);
+      await until(async () => {
+        const updated = (await get('/live-status')).cubes[first]?.checkedAt;
+        return updated && updated !== firstReading;
+      }, 'Live-Abfrage wurde nicht fortgesetzt');
+      assert.equal(requests(), idle + 3);
+    } finally { await stop(); }
   });
   await test('Erststart ohne Dateien mit einem Cube, Ersteinrichtung und erste Sicherung',async()=>{
     await freshStart([first],'fresh-one',async data=>{
