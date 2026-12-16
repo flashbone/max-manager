@@ -289,12 +289,6 @@ function restoreTopology(lines) {
   return JSON.stringify([readRooms(data).map(room => room.id).sort(), devices.sort()]);
 }
 
-const priorityRoomNames = new Set(['büro', 'wohnzimmer', 'b-keller', 'wzi']);
-
-function enrollmentPriority(...names) {
-  return names.some(name => priorityRoomNames.has(name?.trim().toLowerCase()));
-}
-
 async function queueEnrollmentRestore(host, identity, backup, live, assignment, serial, existing) {
   const saved = readMetadata(backup.lines).data;
   const sourceRooms = readRooms(saved).filter(room => backup.roomId == null || backup.roomId === room.id);
@@ -305,7 +299,7 @@ async function queueEnrollmentRestore(host, identity, backup, live, assignment, 
 
   const plan = prepareRestore(backup.lines, live, backup.roomId, true);
   const rooms = sourceRooms.map(room => previous?.enrollmentRooms.find(item => item.savedRoomId === room.id)
-    ?? { savedRoomId: room.id, name: room.name, state: 'pairing', priority: enrollmentPriority(room.name) });
+    ?? { savedRoomId: room.id, name: room.name, state: 'pairing' });
   const room = rooms.find(item => item.savedRoomId === source.id);
   const mapping = plan.mappings.find(item => item.savedRoomId === source.id && item.roomId === assignment.roomId);
   const notes = plan.skipped.filter(item => item.savedRoomId === source.id).map(item => item.message);
@@ -318,12 +312,11 @@ async function queueEnrollmentRestore(host, identity, backup, live, assignment, 
     const tasks = restoreTasks(plan).filter(task => task.room?.id === mapping.roomId);
     if (tasks.length) await saveBackup(host, live, 'Vor Wiederherstellung beim Anlernen', mapping.roomId);
     keys = [...keys.filter(key => !room.keys?.includes(key)), ...tasks.map(task => task.key)];
-    Object.assign(room, { roomId: mapping.roomId, name: mapping.live, priority: enrollmentPriority(source.name, mapping.live),
+    Object.assign(room, { roomId: mapping.roomId, name: mapping.live,
       keys: tasks.map(task => task.key), pending: tasks.length, total: tasks.length, notes,
       state: tasks.length ? 'queued' : notes.length ? 'partial' : 'done' });
     remainingRooms[rooms.indexOf(room)] = room;
   }
-  remainingRooms.sort((a, b) => Number(b.priority) - Number(a.priority));
   const pending = restoreTasks(plan).filter(task => keys.includes(task.key)).map(task => task.name);
   const active = keys.length > 0;
   const radio = active ? restoreRadioReading(live) : null;
@@ -370,8 +363,9 @@ async function processRestoreJob(host, job) {
   let tasks = restoreTasks(plan).filter(task => job.keys.includes(task.key));
   if (job.enrollmentRooms) {
     const enrollmentRooms = reconcileEnrollment(job, plan, tasks);
-    const queued = enrollmentRooms.filter(room => room.state === 'queued');
-    tasks = queued.flatMap(room => tasks.filter(task => task.room?.id === room.roomId));
+    const queued = new Set(enrollmentRooms.filter(room => room.state === 'queued').map(room => room.roomId));
+    const tasksByKey = new Map(tasks.filter(task => queued.has(task.room?.id)).map(task => [task.key, task]));
+    tasks = job.keys.map(key => tasksByKey.get(key)).filter(Boolean);
     job = { ...job, enrollmentRooms };
   }
   const pending = tasks.map(({ name }) => name);
@@ -580,7 +574,7 @@ async function cubeBackup(request, response, url) {
       const radio = plan.weekRequests.length || plan.configurations.length ? restoreRadioReading(live) : null;
       const radioBlocked = Boolean(radio && !hasRestoreBudget(radio));
       const preview = { names: plan.names, configurations: plan.configurations.length, radio, radioBlocked, radioLimits: restoreRadioLimits,
-        skipped: plan.skipped, mappings: plan.mappings,
+        skipped: plan.skipped, mappings: plan.mappings, needsEnrollment: plan.needsEnrollment,
         weeks: plan.weekRequests.map(({ room, days }) => ({ name: room.name, days: Object.keys(days) })) };
       if (input.action === 'preview') return json(response, 200, { token, preview });
       if (input.token !== token) return json(response, 409, { error: 'Die Daten haben sich geändert. Bitte Vorschau erneut laden.' });

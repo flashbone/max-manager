@@ -33,7 +33,10 @@ export function validateCubeBackup(lines) {
 
 export function prepareRestore(saved, live, roomId, weeksOnly = false) {
   const wanted = model(saved, roomId);
-  const metadata = readMetadata(live);
+  const blocks = live.filter(line => line.startsWith('M:'));
+  const metadata = blocks.length === 1 && blocks[0] === 'M:'
+    ? { count: 1, data: Buffer.from([0x56, 2, 0, 0, 1]) }
+    : readMetadata(live);
   const rooms = readRooms(metadata.data);
   const devices = readDevices(metadata.data);
   const records = decodeConfigurations(live);
@@ -42,6 +45,7 @@ export function prepareRestore(saved, live, roomId, weeksOnly = false) {
   const skipped = [];
   const mappings = [];
   let updated = metadata.data;
+  let needsEnrollment = false;
   if (!wanted.rooms.length) throw new Error('Der ausgewählte Raum fehlt in der Sicherung.');
   for (const source of wanted.rooms) {
     const savedMembers = wanted.devices.filter(device => device.roomId === source.id);
@@ -51,9 +55,10 @@ export function prepareRestore(saved, live, roomId, weeksOnly = false) {
     }
     const matches = savedMembers.map(saved => {
       const candidates = devices.filter(device => device.serial === saved.serial && device.typeId === saved.typeId);
-      return { saved, live: candidates.length === 1 ? candidates[0] : null };
+      return { saved, live: candidates.length === 1 ? candidates[0] : null, absent: candidates.length === 0 };
     });
     const missing = matches.filter(match => !match.live);
+    if (missing.some(match => match.absent)) needsEnrollment = true;
     const target = rooms.find(room => room.id === matches[0].live?.roomId);
     if (missing.length || !target || matches.some(match => match.live.roomId !== target.id)
         || devices.filter(device => device.roomId === target.id).length !== matches.length) {
@@ -125,7 +130,7 @@ export function prepareRestore(saved, live, roomId, weeksOnly = false) {
       }
     }
   }
-  return { configurations, weekRequests, skipped, mappings, names: !updated.equals(metadata.data),
+  return { configurations, weekRequests, skipped, mappings, needsEnrollment, names: !updated.equals(metadata.data),
     before: metadata.data, after: updated };
 }
 

@@ -2146,7 +2146,7 @@
               : 'Eingereiht oder wartet auf Bestätigung';
         }
         const count = room.total ? ' · ' + (room.total - room.pending) + ' von ' + room.total + ' Tagen bestätigt' : '';
-        return element('li', room.name + (room.priority ? ' · Vorrang' : '') + ' · ' + state + count
+        return element('li', room.name + ' · ' + state + count
           + (room.notes?.length ? ' · ' + room.notes.join(' ') : ''));
       });
     }
@@ -2318,13 +2318,20 @@
           await list();
           feedback.textContent = 'Sicherung vom ' + when + ' gelöscht.';
         }));
+        function openEnrollment(id) {
+          location.assign('/?' + new URLSearchParams({ tab: 'setup', cube: host, enrollmentBackup: id }));
+        }
         preview.addEventListener('click', run(async () => {
           plan = undefined;
           summary.replaceChildren();
           feedback.textContent = 'Sicherung wird mit dem Cube verglichen …';
           const roomId = scope.value ? Number(scope.value) : null;
           const data = await request({ action: 'preview', id: picker.value, roomId, weeksOnly: weeksOnly.checked });
-          const { names, configurations, weeks, radio, radioBlocked, radioLimits, skipped, mappings } = data.preview;
+          const { names, configurations, weeks, radio, radioBlocked, radioLimits, skipped, mappings, needsEnrollment } = data.preview;
+          if (needsEnrollment && !job?.active && (roomId === null || roomId === backupsById.get(picker.value)?.roomId)) {
+            openEnrollment(picker.value);
+            return;
+          }
           if (!job?.active) showRadio(radio, radioLimits);
           for (const mapping of mappings) if (mapping.saved !== mapping.live || mapping.savedRoomId !== mapping.roomId) {
             summary.append(element('li', mapping.saved + ' → ' + mapping.live + ' (Raum-ID ' + mapping.roomId + ')'));
@@ -2399,9 +2406,7 @@
           if (picker.value) location.assign('/cube-backup?' + new URLSearchParams({ cube: host, id: picker.value }));
         });
         enrollment.addEventListener('click', () => {
-          if (picker.value) location.assign('/?' + new URLSearchParams({
-            tab: 'setup', cube: host, enrollmentBackup: picker.value,
-          }));
+          if (picker.value) openEnrollment(picker.value);
         });
         actions.append(capture, picker, scope, weeksOnlyLabel, preview, restore, cancel, download, archive, enrollment, remove);
         card.append(title, actions, actionHelp, feedback, summary, progress, radioStatus, radioInfo, jobDetails);
@@ -2626,7 +2631,7 @@
       });
       enrollment.append(inspect, ' ', start, result, assignment);
       if (enrollmentBackup) enrollment.prepend(element('p',
-        'Beim Anlernen aus dieser Sicherung werden die Wochenpläne vollständig angelernter Räume automatisch eingereiht. Büro und Wohnzimmer haben Vorrang.'));
+        'Beim Anlernen aus dieser Sicherung werden die Wochenpläne vollständig angelernter Räume automatisch in der Reihenfolge ihres Abschlusses eingereiht.'));
       if (enrollmentBackup) {
         enrollment.append(roomProgress);
         void refreshEnrollmentRestore();

@@ -313,7 +313,7 @@ try {
       });
     } finally { Object.assign(c,previous); }
   });
-  await test('Anlernen reiht vollständige Räume ein und bevorzugt Büro bei freier Funkreserve', async () => {
+  await test('Anlernen überträgt vollständige Räume in Abschlussreihenfolge', async () => {
     const original = fixture.get(first);
     const simulationBefore = {...original};
     const simulation = fakeCube(original.info.address, original.info.serial);
@@ -325,6 +325,10 @@ try {
       await freshStart([first], 'enrollment-restore', async data => {
         const {backup: saved}=await post(backup,{action:'capture'},201);
         original.metadata=Buffer.alloc(0);
+        const empty=await post(backup,{action:'preview',id:saved.id,weeksOnly:true});
+        assert.equal(empty.preview.needsEnrollment,true);
+        assert.equal(empty.preview.mappings.length,0);
+        assert.equal((await get(backup+'&job=1')).job,null);
         original.duty=100;
         original.weekTargets=[];
         for (const device of members) {
@@ -341,9 +345,7 @@ try {
         assert.equal(office.weekRestore.rooms.find(item=>item.name==='Büro').state,'pairing');
         await assign(members[1],{roomId:office.roomId});
         const complete=await assign(members[2],{roomId:office.roomId});
-        assert.equal(complete.weekRestore.rooms[0].name,'Büro');
-        assert.equal(complete.weekRestore.rooms[0].pending,1);
-        assert.equal(complete.weekRestore.rooms[0].priority,true);
+        assert.equal(complete.weekRestore.rooms.find(item=>item.name==='Büro').pending,1);
         assert.deepEqual(original.weekTargets,[]);
         await until(async()=>(await get(backup+'&job=1')).job?.state==='waiting','Restore wartet nicht auf Funkbudget');
         original.duty=2;
@@ -356,7 +358,7 @@ try {
           const {job}=await get(backup+'&job=1');
           return job?.state==='done' && job;
         },'Wochenpläne wurden nicht bestätigt');
-        assert.deepEqual(original.weekTargets,[office.roomId,hallway.roomId]);
+        assert.deepEqual(original.weekTargets,[hallway.roomId,office.roomId]);
         assert.ok(done.rooms.every(item=>item.state==='done' && item.pending===0));
         delete original.weekTargets;
       });
