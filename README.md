@@ -1,6 +1,41 @@
 # MAX! Manager
 
-MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. Die Live-Ansicht zeigt Räume, Geräte und Wochenprogramme. Unter **Backup & Restore** lassen sich Sicherungen pro Cube erstellen und wiederherstellen.
+MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. Das Dashboard liest Zustände und schreibt Änderungen direkt über die lokale TCP-Schnittstelle des Cubes. Für den Betrieb genügen Docker Compose, ein Browser und die IPv4-Adresse des Cubes.
+
+## Funktionsumfang
+
+### Live-Ansicht und Raumsteuerung
+
+- **Cubes und Räume anzeigen.** Wechsle zwischen Cubes und einzelnen Räumen oder zeige alle Räume eines Cubes als Karten an. Cube-Namen und Raumreihenfolgen speichert MAX! Manager installationsweit. Die drei Raumdesigns und fünf Farbschemata speichert der Browser.
+- **Gerätestatus prüfen.** Die Raumkarten zeigen Ist- und Solltemperatur, Betriebsmodus, Fensterkontakte, Batteriestatus und Gerätefehler. In den Gerätedetails siehst du die verfügbaren Live-Werte je Gerät, darunter bei Heizkörperthermostaten die Ventilöffnung. Fehlende Messwerte und unbekannte Zustände bleiben erkennbar. Ein Wandthermostat dient, wenn vorhanden, als Hauptgerät.
+- **Temperatur und Modus ändern.** Wähle die Solltemperatur in 0,5-°C-Schritten oder schalte zwischen **Automatik** und **Manuell** um. Das Dashboard liest die Rückmeldung der Thermostate aus. Bei offenem Fenster oder unbekanntem Status eines installierten Fensterkontakts sperrt MAX! Manager eine Sollwertänderung.
+- **Live-Daten auf Abruf.** Solange mindestens ein Browser die Live-Ansicht sichtbar geöffnet hat, fragt MAX! Manager die Cubes höchstens alle 30 Sekunden ab. Nach dem Schließen oder Ausblenden der letzten Live-Ansicht endet die automatische Abfrage. Die Live-Ansicht verwendet aktuelle Cube-Daten.
+
+### Wochenprogramme und Geräteeinstellungen
+
+- **Wochenprogramme ansehen und bearbeiten.** Öffne den Wochenplan eines Raums, bearbeite Tagespläne mit Zeitfenstern und Solltemperaturen und kopiere sie auf ausgewählte Wochentage. Änderungen oder ein kompletter Wochenplan lassen sich auf ausgewählte Räume desselben Cubes übertragen. Vor dem Schreiben zeigt MAX! Manager eine Vorschau und liest anschließend das Ergebnis zur Bestätigung aus.
+- **Geräteeinstellungen pro Raum verwalten.** Je nach Gerät kannst du Komfort- und Eco-Temperatur, Sollwertgrenzen, Temperaturkorrektur, Fenster-offen-Absenkung und -Dauer, Entkalkungszeit und Ventilwerte bearbeiten. Die Vorschau zeigt die vorgesehenen Änderungen. Die Übernahme ist für den aktuellen Raum, ausgewählte Räume oder alle Räume desselben Cubes möglich.
+- **Wandthermostat-Anzeige umstellen.** Wähle am Wandthermostat zwischen Anzeige der Ist- und der Solltemperatur.
+
+### Räume, Geräte und Ersteinrichtung
+
+- **Räume und Geräte organisieren.** Lege Räume an, ändere Raum- und Gerätenamen auf dem Cube oder verschiebe Geräte innerhalb desselben Cubes. Du kannst einzelne Geräte entfernen oder einen Raum mitsamt seinen Geräten löschen.
+- **Geräte anlernen.** Starte das 60-Sekunden-Anlernfenster, prüfe unzugeordnete Geräte und weise sie einem vorhandenen oder neuen Raum zu. Beim Anlernen aus einer Sicherung schlägt MAX! Manager für wiedererkannte Geräte die gesicherten Namen und Räume vor.
+- **Cube-Uhr einrichten.** Lies die Cube-Uhr aus und stelle sie in der Ersteinrichtung auf `Europe/Berlin` oder `UTC` ein. Für `Europe/Berlin` kannst du die automatische Sommerzeit wählen.
+- **Gerätefehler prüfen.** Lies den Gerätestatus erneut aus und quittiere gemeldete Gerätefehler. Bei ausstehenden Rückmeldungen lassen sich die noch offenen Geräte erneut prüfen.
+
+### Sicherungen, Wiederherstellung und Diagnose
+
+- **Sicherungen pro Cube verwalten.** Erstelle Sicherungen, lade sie als JSON herunter und lösche manuelle Sicherungen. Gesicherte Archivstände kannst du ansehen und miteinander vergleichen.
+- **Gezielt zurückspielen.** Prüfe zuerst die Vorschau. Die Wiederherstellung kann den ganzen Cube oder einen Raum umfassen und auf Wochenpläne beschränkt werden. Beim [Anlernen aus einer Sicherung](#sicherung-wiederherstellen-und-geräte-anlernen) werden die ausstehenden Wochenplantage vollständig angelernter Räume automatisch eingereiht. Die Oberfläche zeigt den Fortschritt pro Raum, das Funkbudget und den Zeitpunkt der nächsten Prüfung. Laufende Aufträge lassen sich abbrechen.
+- **Diagnoseprotokoll ansehen.** Der Reiter **Protokoll** zeigt Zustandswechsel, Verbindungsfehler, Befehle und Cube-Rückmeldungen. Die Aufbewahrung ist auf den aktuellen und den vorherigen Kalendertag begrenzt.
+
+### Kompatibilität und Betrieb
+
+- Zu den erkannten Gerätetypen gehören Heizkörperthermostate, Heizkörperthermostate Plus, Wandthermostate, Fensterkontakte und Eco-Taster. Verfügbare Messwerte und Einstellungen hängen vom Gerät und seinen Rückmeldungen ab.
+- Gerätezuordnung und Umbenennung setzen derzeit Raummetadaten mit einem Block voraus.
+- Eine Rücksicherung setzt die passende Cube-Identität und eine eindeutige Gerätezuordnung voraus. Fehlen Kopplungen, müssen die Geräte erneut angelernt werden. Wenn gespeicherte Wochenpläne verschiedener Thermostate eines Raums an einem Tag voneinander abweichen, zeigt die Vorschau diesen Konflikt an und überspringt den betroffenen Tag.
+- Der Standardzugriff erfolgt lokal am Docker-Host. Für Geräte im Heimnetz kannst du die LAN-Bindung konfigurieren. Das Dashboard besitzt keine Benutzeranmeldung und ist für ein vertrauenswürdiges lokales Netzwerk vorgesehen.
 
 ## Docker-Installation
 
@@ -68,6 +103,8 @@ Führe danach `docker compose up -d` erneut aus. Rufe das Dashboard im Heimnetz 
 
 Standardmäßig liegen die Daten auf dem Docker-Host in `./data`. Docker bindet den Ordner im Container als `/data` ein. MAX! Manager legt die Unterordner `settings/` und `snapshots/` bei Bedarf an. Cube-Namen, Raumreihenfolgen und Sicherungen bleiben beim Neuerstellen des Containers erhalten.
 
+Für einen späteren Umzug oder eine Wiederherstellung auf einem neuen Docker-Host sichere das gesamte Datenverzeichnis. Die heruntergeladene JSON-Datei enthält die Daten der ausgewählten Cube-Sicherung. Die Sicherungsliste einer neuen Installation übernimmt ihre Einträge aus dem eingebundenen Datenverzeichnis.
+
 Für einen anderen Speicherort setze `MAX_MANAGER_DATA_DIR` in `.env` auf den gewünschten Pfad auf dem Docker-Host. Zur Übernahme einer bestehenden Installation verwendest du eine Kopie ihres Datenverzeichnisses mit `settings/`, `snapshots/` und gegebenenfalls den Dateien `max-inventory.json` und `max-schedules.json` auf der obersten Ebene. Verwende dieselben Cube-Adressen wie zuvor. Prüfe nach dem Start die Cube-Namen, Raumreihenfolgen und die Sicherungsliste unter **Backup & Restore**.
 
 Lass vor einem Wechsel laufende Rücksicherungen abschließen. Stoppe vor dem Start der neuen Instanz den bisherigen MAX! Manager, wenn beide dieselben Cubes ansprechen würden. Für einen Test auf demselben Docker-Host verwende einen eigenen Projektordner. Docker Compose benennt den Container anhand des Projekts.
@@ -93,6 +130,24 @@ docker compose logs --tail 60 max-manager
 3. Sobald der Cube die Zuordnung aller gesicherten Geräte eines Raums bestätigt hat, reiht MAX! Manager dessen ausstehende Wochenplantage automatisch ein. Die Reihenfolge ergibt sich daraus, wann die Räume vollständig angelernt sind. Du kannst währenddessen weitere Räume einrichten. Für die übrigen Geräteeinstellungen kannst du anschließend erneut **Wiederherstellung prüfen** verwenden.
 
 Unter **Wochenplan-Rücksicherung pro Raum** in der Ersteinrichtung siehst du, welche Räume noch auf Geräte warten und wie viele Tage der Cube bereits bestätigt hat. Ab 75 % belegtem Funkbudget oder bei weniger als fünf freien Warteschlangenplätzen wartet MAX! Manager auf Funkreserve. Die Rücksicherung läuft im Hintergrund weiter, auch wenn du das Dashboard schließt.
+
+## Kommandozeilenwerkzeuge
+
+Die Werkzeuge laufen lokal mit Node.js 24. Für die Beispiele gelten das Standard-Datenverzeichnis `./data` und die Cube-Adressen aus `.env`.
+
+| Werkzeug | Funktion |
+| --- | --- |
+| `refresh-snapshot.mjs` | Liest die konfigurierten Cubes mit `--capture` aus oder verarbeitet mit `--from-file` ein vorhandenes Rohdatenarchiv. Erstellt daraus einen Archivstand mit Rohdaten, Inventar und Wochenplänen. |
+| `activate-snapshot.mjs` | Wählt einen vorhandenen Archivstand als aktive Sicherung. |
+| `decode-inventory.mjs`, `decode-schedules.mjs` | Erzeugen aus einem Rohdatenarchiv lesbare JSON-Dateien für Inventar und Wochenpläne. |
+| `export-dashboard-data.mjs` | Erstellt aus zusammengehörigen Inventar- und Wochenplanexporten die Datei `dashboard-data.js` für die Offline-Ansicht von `dashboard.html`. |
+| `export-mqtt.mjs` | Gibt Home-Assistant-MQTT-Nachrichten für den Gerätestand einer Sicherung als JSON auf der Standardausgabe aus. |
+| `set-room-temperature.mjs` | Liest den Raumstatus oder setzt Solltemperatur beziehungsweise Modus am Cube. Das Skript benötigt die zugehörige Cube-Identität. |
+
+```sh
+node --env-file=.env refresh-snapshot.mjs --capture ./data/snapshots
+node export-mqtt.mjs ./max-inventory.json
+```
 
 ## Lokale Tests
 
