@@ -86,6 +86,14 @@ docker compose logs --tail 60 max-manager
 - **Dashboard nicht erreichbar:** Prüfe den Containerstatus und ob Port `8080` am Docker-Host frei ist. Beim Zugriff aus dem Heimnetz müssen die Adresse im Browser und `DASHBOARD_LAN_HOST` übereinstimmen.
 - **Cube liefert keine Live-Daten:** Prüfe die IP-Adresse, die Erreichbarkeit auf TCP-Port `62910` und ob eine andere MAX!-Anwendung den Cube gerade abfragt.
 
+## Sicherung wiederherstellen und Geräte anlernen
+
+1. Öffne **Backup & Restore**, wähle beim gewünschten Cube eine Sicherung und stelle den Umfang auf **Ganzer Cube**. Klicke auf **Wiederherstellung prüfen**. Wenn alle gesicherten Geräte vorhanden sind und die Vorschau Änderungen zeigt, starte die Rücksicherung mit **Auf diesen Cube zurückspielen**. Mit **Nur Wochenpläne** beschränkst du diesen manuellen Auftrag auf die Wochenpläne.
+2. Fehlen bei der Prüfung des ganzen Cubes Geräte aus der Sicherung, öffnet MAX! Manager die **Ersteinrichtung** mit der gewählten Sicherung. Du erreichst dieselbe Ansicht auch über **Geräte aus dieser Sicherung anlernen**. Klicke auf **Anlernen starten**, aktiviere den Anlernmodus am Gerät und bestätige den Zielraum über **Gerät dem Raum zuordnen**. MAX! Manager schlägt bei wiedererkannten Geräten den gesicherten Raum vor.
+3. Sobald der Cube die Zuordnung aller gesicherten Geräte eines Raums bestätigt hat, reiht MAX! Manager dessen ausstehende Wochenplantage automatisch ein. Die Reihenfolge ergibt sich daraus, wann die Räume vollständig angelernt sind. Du kannst währenddessen weitere Räume einrichten. Für die übrigen Geräteeinstellungen kannst du anschließend erneut **Wiederherstellung prüfen** verwenden.
+
+Unter **Wochenplan-Rücksicherung pro Raum** in der Ersteinrichtung siehst du, welche Räume noch auf Geräte warten und wie viele Tage der Cube bereits bestätigt hat. Ab 75 % belegtem Funkbudget oder bei weniger als fünf freien Warteschlangenplätzen wartet MAX! Manager auf Funkreserve. Die Rücksicherung läuft im Hintergrund weiter, auch wenn du das Dashboard schließt.
+
 ## Lokale Tests
 
 Die Funktionsprüfung benötigt Node.js 24. Sie prüft den Erststart mit einem und mehreren simulierten Cubes in leeren Datenverzeichnissen sowie den Betrieb mit bestehenden Sicherungen.
