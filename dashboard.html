@@ -2226,7 +2226,10 @@
           + 'Zum Zurückspielen wähle die Sicherung in der Liste oben aus.');
         const enrollmentHelp = element('dd', 'Öffnet die Ersteinrichtung für diesen Cube. Beim Anlernen schlägt MAX! Manager '
           + 'für wiedererkannte Geräte den gesicherten Namen und Raum vor. Du kannst einen anderen Raum wählen oder einen neuen anlegen. '
-          + 'Das Anlernfenster startet erst mit „Anlernen starten“. Für Geräteeinstellungen und Wochenpläne nutze anschließend die Wiederherstellung.');
+          + 'Öffne das Anlernfenster mit „Anlernen starten“. Sobald der Cube die Zuordnung aller gesicherten Geräte eines Raums bestätigt hat, '
+          + 'reiht MAX! Manager die ausstehenden Wochenplantage automatisch ein. Die Räume kommen in der Reihenfolge dran, in der sie vollständig angelernt sind. '
+          + 'Unter „Wochenplan-Rücksicherung pro Raum“ siehst du den Fortschritt und Wartezeiten wegen der Funkreserve. '
+          + 'Für weitere Geräteeinstellungen kannst du anschließend „Wiederherstellung prüfen“ verwenden.');
         downloadHelp.id = 'backup-download-help-' + host;
         enrollmentHelp.id = 'backup-enrollment-help-' + host;
         download.setAttribute('aria-describedby', downloadHelp.id);
