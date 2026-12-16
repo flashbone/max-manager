@@ -2134,6 +2134,23 @@
       void update();
     }
 
+    function restoreRoomItems(job) {
+      return (job.rooms ?? []).map(room => {
+        let state = {
+          pairing: 'Wartet auf vollständiges Anlernen', done: 'Bestätigt', blocked: 'Pausiert',
+          partial: 'Teilweise bestätigt',
+        }[room.state];
+        if (room.state === 'queued') {
+          state = !job.active ? 'Offen' : job.state === 'waiting' && job.radio ? 'Wartet auf Funkreserve'
+            : room.roomId === job.currentRoomId && job.state === 'sending' ? 'Wird übertragen'
+              : 'Eingereiht oder wartet auf Bestätigung';
+        }
+        const count = room.total ? ' · ' + (room.total - room.pending) + ' von ' + room.total + ' Tagen bestätigt' : '';
+        return element('li', room.name + (room.priority ? ' · Vorrang' : '') + ' · ' + state + count
+          + (room.notes?.length ? ' · ' + room.notes.join(' ') : ''));
+      });
+    }
+
     function showBackupTab() {
       const panel = document.querySelector('#cube-backups');
       panel.hidden = false;
@@ -2330,7 +2347,7 @@
           jobDetails.hidden = !job;
           if (!job) return;
           const { active, total, pending, skipped, message, radio, radioLimits, nextCheckAt } = job;
-          const result = (total - pending.length) + ' von ' + total + ' Änderungen bestätigt. ' + message;
+          const result = job.rooms ? message : (total - pending.length) + ' von ' + total + ' Änderungen bestätigt. ' + message;
           if (wasActive && !active) jobDetails.open = false;
           jobHeading.textContent = active ? 'Details zur laufenden Wiederherstellung' : 'Details zur letzten Wiederherstellung';
           const backup = backupsById.get(job.backupId);
@@ -2345,7 +2362,7 @@
             if (wasActive && !plan) showRadio(null);
           }
           jobItems.replaceChildren(
-            ...pending.map(name => element('li', (active ? 'Offen · ' : 'Nicht bestätigt · ') + name)),
+            ...(job.rooms ? restoreRoomItems(job) : pending.map(name => element('li', (active ? 'Offen · ' : 'Nicht bestätigt · ') + name))),
             ...skipped.map(item => element('li', 'Übersprungen · ' + item.name + ' · '
               + item.message.replace(/ Diese Tage werden übersprungen\.$/, ''))));
           jobItems.hidden = !jobItems.children.length;
@@ -2474,6 +2491,32 @@
       const start = element('button', 'Anlernen starten');
       const result = element('p', '');
       result.setAttribute('role', 'status');
+      const roomProgress = element('section', '');
+      const restoreMessage = element('p', 'Noch keine Wochenpläne eingereiht.');
+      const restoreRooms = element('ul', '');
+      roomProgress.append(element('h3', 'Wochenplan-Rücksicherung pro Raum'), restoreMessage, restoreRooms);
+      function showEnrollmentRestore(job) {
+        const selected = host.value === backupHost && enrollmentBackup;
+        roomProgress.hidden = !selected;
+        if (!selected || job?.backupId !== selected || !job.rooms) {
+          restoreMessage.textContent = 'Noch keine Wochenpläne eingereiht.';
+          restoreRooms.replaceChildren();
+          return;
+        }
+        const radio = job.radio ? ' · Funkbudget zu ' + job.radio.duty + ' % belegt · ' + job.radio.slots + ' freie Plätze' : '';
+        const next = job.nextCheckAt ? ' · Nächste Prüfung ab ' + date.format(new Date(job.nextCheckAt)) : '';
+        restoreMessage.textContent = job.message + radio + next;
+        restoreRooms.replaceChildren(...restoreRoomItems(job));
+      }
+      async function refreshEnrollmentRestore() {
+        if (host.value !== backupHost || !enrollmentBackup) return showEnrollmentRestore(null);
+        try {
+          const { job } = await load('/cube-backup?' + new URLSearchParams({ cube: backupHost, job: '1' }));
+          showEnrollmentRestore(job);
+        } catch {
+          restoreMessage.textContent = 'Der Fortschritt ist gerade nicht verfügbar.';
+        }
+      }
       const assignment = element('form', '');
       assignment.hidden = true;
       const deviceLabel = element('label', 'Gerät ');
@@ -2522,23 +2565,32 @@
       }
       async function pairing(action, extra = {}) {
         const payload = { cube: host.value, action, ...extra,
-          ...(host.value === backupHost && enrollmentBackup ? { backupId: enrollmentBackup } : {}) };
+          ...(host.value === backupHost && enrollmentBackup ? { backupId: enrollmentBackup, ...(action === 'assign' && { restoreWeeks: true }) } : {}) };
         host.disabled = read.disabled = apply.disabled = inspect.disabled = start.disabled = confirm.disabled = true;
         device.disabled = target.disabled = custom.disabled = true;
         result.textContent = action === 'detect' ? 'Jetzt den Anlernmodus am gewünschten Gerät aktivieren …'
           : action === 'assign' ? 'Raumzuordnung wird geschrieben und geprüft …' : 'Cube wird geprüft …';
         try {
-          const response = await fetch('/device-enrollment', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
-          });
-          const data = await response.json();
-          if (!response.ok) throw new Error(data.error);
+          let data;
+          for (let attempt = 0; ; attempt++) {
+            const response = await fetch('/device-enrollment', {
+              method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+            });
+            data = await response.json();
+            if (response.ok) break;
+            if (response.status !== 409 || data.code !== 'CUBE_BUSY' || attempt >= 20) throw new Error(data.error);
+            result.textContent = 'Wartet auf den laufenden Cube-Zugriff …';
+            await new Promise(resolve => setTimeout(resolve, 1000));
+          }
           if (action === 'assign') {
             choices.devices = choices.devices.filter(item => item.address !== extra.address);
             if (!choices.rooms.some(room => room.id === data.roomId)) choices.rooms.push({ id: data.roomId, name: data.roomName });
             choices.detected = undefined;
             showDevices();
-            result.textContent = 'Zuordnung zu „' + data.roomName + '“ vom Cube bestätigt.';
+            result.textContent = 'Zuordnung zu „' + data.roomName + '“ vom Cube bestätigt.'
+              + (data.weekRestoreError ? ' Wochenplan konnte nicht eingereiht werden. ' + data.weekRestoreError : '');
+            if (data.weekRestore) showEnrollmentRestore(data.weekRestore);
+
           } else {
             choices = data;
             showDevices();
@@ -2559,6 +2611,7 @@
         choices = { rooms: [], devices: [] };
         showDevices();
         result.textContent = '';
+        void refreshEnrollmentRestore();
       });
       inspect.addEventListener('click', () => pairing('inspect'));
       start.addEventListener('click', () => pairing('detect'));
@@ -2573,7 +2626,12 @@
       });
       enrollment.append(inspect, ' ', start, result, assignment);
       if (enrollmentBackup) enrollment.prepend(element('p',
-        'Die ausgewählte Sicherung wird für die Raum- und Gerätenamen auf „' + cubeName(backupHost) + '“ verwendet.'));
+        'Beim Anlernen aus dieser Sicherung werden die Wochenpläne vollständig angelernter Räume automatisch eingereiht. Büro und Wohnzimmer haben Vorrang.'));
+      if (enrollmentBackup) {
+        enrollment.append(roomProgress);
+        void refreshEnrollmentRestore();
+        setInterval(refreshEnrollmentRestore, 5000);
+      }
       panel.append(enrollment);
     }
 

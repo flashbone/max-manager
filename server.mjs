@@ -275,6 +275,7 @@ function restoreJobStatus(job) {
   if (!job) return null;
   const { active, message, pending, skipped, radio, total, backupId, state, nextAt } = job;
   return { active, message, pending, skipped, radio, total, backupId, state,
+    rooms: job.enrollmentRooms, currentRoomId: job.currentRoomId,
     nextCheckAt: active && state !== 'sending' ? nextAt : null, radioLimits: restoreRadioLimits };
 }
 
@@ -288,6 +289,67 @@ function restoreTopology(lines) {
   return JSON.stringify([readRooms(data).map(room => room.id).sort(), devices.sort()]);
 }
 
+const priorityRoomNames = new Set(['büro', 'wohnzimmer', 'b-keller', 'wzi']);
+
+function enrollmentPriority(...names) {
+  return names.some(name => priorityRoomNames.has(name?.trim().toLowerCase()));
+}
+
+async function queueEnrollmentRestore(host, identity, backup, live, assignment, serial, existing) {
+  const saved = readMetadata(backup.lines).data;
+  const sourceRooms = readRooms(saved).filter(room => backup.roomId == null || backup.roomId === room.id);
+  const device = readDevices(saved).find(item => item.serial === serial);
+  const source = sourceRooms.find(room => room.id === device?.roomId);
+  const previous = existing?.enrollmentRooms && existing.backupId === backup.id ? existing : null;
+  if (!source) return previous;
+
+  const plan = prepareRestore(backup.lines, live, backup.roomId, true);
+  const rooms = sourceRooms.map(room => previous?.enrollmentRooms.find(item => item.savedRoomId === room.id)
+    ?? { savedRoomId: room.id, name: room.name, state: 'pairing', priority: enrollmentPriority(room.name) });
+  const room = rooms.find(item => item.savedRoomId === source.id);
+  const mapping = plan.mappings.find(item => item.savedRoomId === source.id && item.roomId === assignment.roomId);
+  const notes = plan.skipped.filter(item => item.savedRoomId === source.id).map(item => item.message);
+  let keys = previous?.active ? previous.keys : [];
+  const remainingRooms = previous?.active ? rooms : rooms.map(item => item.state === 'queued'
+    ? { ...item, state: 'blocked', notes: ['Vorheriger Auftrag beendet.'] } : item);
+  if (!mapping) {
+    if (room.state !== 'queued') Object.assign(room, { name: assignment.roomName, state: 'pairing', notes });
+  } else if (!(previous?.active && room.state === 'queued' && room.roomId === mapping.roomId)) {
+    const tasks = restoreTasks(plan).filter(task => task.room?.id === mapping.roomId);
+    if (tasks.length) await saveBackup(host, live, 'Vor Wiederherstellung beim Anlernen', mapping.roomId);
+    keys = [...keys.filter(key => !room.keys?.includes(key)), ...tasks.map(task => task.key)];
+    Object.assign(room, { roomId: mapping.roomId, name: mapping.live, priority: enrollmentPriority(source.name, mapping.live),
+      keys: tasks.map(task => task.key), pending: tasks.length, total: tasks.length, notes,
+      state: tasks.length ? 'queued' : notes.length ? 'partial' : 'done' });
+    remainingRooms[rooms.indexOf(room)] = room;
+  }
+  remainingRooms.sort((a, b) => Number(b.priority) - Number(a.priority));
+  const pending = restoreTasks(plan).filter(task => keys.includes(task.key)).map(task => task.name);
+  const active = keys.length > 0;
+  const radio = active ? restoreRadioReading(live) : null;
+  const job = { backupId: backup.id, roomId: backup.roomId ?? null, weeksOnly: true, serial: identity.serial, address: identity.address,
+    enrollmentRooms: remainingRooms, keys, total: remainingRooms.reduce((sum, item) => sum + (item.total ?? 0), 0),
+    pending, skipped: [], sendHistory: previous?.active ? previous.sendHistory : {}, active, state: active ? 'queued' : 'done',
+    radio, nextAt: Date.now(), message: active ? 'Wochenpläne werden pro Raum wiederhergestellt.' : 'Raumstatus aktualisiert.' };
+  await saveRestoreJob(host, job);
+  return job;
+}
+
+function reconcileEnrollment(job, plan, planned) {
+  const openKeys = new Set(planned.map(task => task.key));
+  return job.enrollmentRooms.map(room => {
+    if (room.state !== 'queued') return room;
+    const matches = plan.mappings.some(item => item.savedRoomId === room.savedRoomId && item.roomId === room.roomId);
+    const notes = plan.skipped.filter(item => item.savedRoomId === room.savedRoomId).map(item => item.message);
+    if (!matches || notes.some(note => !room.notes.includes(note))) {
+      return { ...room, state: 'blocked',
+        notes: notes.length ? notes : ['Die Raumzuordnung hat sich geändert.'] };
+    }
+    const pending = room.keys.filter(key => openKeys.has(key)).length;
+    return { ...room, pending, state: pending ? 'queued' : room.notes.length ? 'partial' : 'done' };
+  });
+}
+
 const restoreReadInterval = 10_000;
 const restoreResendDelay = 90_000;
 
@@ -297,20 +359,27 @@ async function processRestoreJob(host, job) {
     throw new Error('Die Identität des Cubes hat sich geändert.');
   }
   const live = await cubeSession(host, identity, lines => lines);
-  if (restoreTopology(live) !== job.topology) {
+  if (!job.enrollmentRooms && restoreTopology(live) !== job.topology) {
     throw new Error('Die Raum- oder Gerätezuordnung hat sich geändert. Bitte die Wiederherstellung erneut prüfen.');
   }
   const saved = await getBackup(host, job.backupId);
   const plan = prepareRestore(saved.lines, live, job.roomId, job.weeksOnly);
-  if (plan.skipped.some(item => !job.skipped.some(known => known.name === item.name && known.message === item.message))) {
+  if (!job.enrollmentRooms && plan.skipped.some(item => !job.skipped.some(known => known.name === item.name && known.message === item.message))) {
     throw new Error('Der Cube liefert abweichende Gerätedaten. Bitte die Wiederherstellung erneut prüfen.');
   }
-  const tasks = restoreTasks(plan).filter(task => job.keys.includes(task.key));
+  let tasks = restoreTasks(plan).filter(task => job.keys.includes(task.key));
+  if (job.enrollmentRooms) {
+    const enrollmentRooms = reconcileEnrollment(job, plan, tasks);
+    const queued = enrollmentRooms.filter(room => room.state === 'queued');
+    tasks = queued.flatMap(room => tasks.filter(task => task.room?.id === room.roomId));
+    job = { ...job, enrollmentRooms };
+  }
   const pending = tasks.map(({ name }) => name);
   const keys = tasks.map(({ key }) => key);
   if (!tasks.length) {
     await saveRestoreJob(host, { ...job, active: false, state: 'done', pending, keys, radio: null,
-      message: 'Alle vorgesehenen Änderungen wurden vom Cube zurückgelesen.' });
+      message: job.enrollmentRooms?.some(room => ['partial', 'blocked'].includes(room.state))
+        ? 'Einige Räume haben offene Hinweise.' : 'Alle vorgesehenen Änderungen wurden vom Cube zurückgelesen.' });
     return;
   }
 
@@ -331,6 +400,17 @@ async function processRestoreJob(host, job) {
   const task = ready[0];
   const count = key => sendHistory[key]?.count ?? 0;
   if (count(task.key) >= 3) {
+    if (job.enrollmentRooms) {
+      const room = job.enrollmentRooms.find(item => item.roomId === task.room.id && item.state === 'queued');
+      const remaining = tasks.filter(item => item.room.id !== room.roomId);
+      const note = task.name + ' wurde nach drei Versuchen nicht bestätigt.';
+      await saveRestoreJob(host, { ...job, active: remaining.length > 0, state: remaining.length ? 'queued' : 'error', radio,
+        nextAt: now, keys: remaining.map(item => item.key), pending: remaining.map(item => item.name),
+        enrollmentRooms: job.enrollmentRooms.map(item => item === room
+          ? { ...item, state: 'blocked', notes: [...item.notes, note] } : item),
+        message: note });
+      return;
+    }
     await saveRestoreJob(host, { ...job, active: false, state: 'error', radio, pending, keys, sendHistory,
       message: task.name + ' wurde nach drei Versuchen nicht bestätigt. Bitte erneut prüfen. ' + (job.lastMessage ?? '') });
     return;
@@ -349,7 +429,7 @@ async function processRestoreJob(host, job) {
   const reserved = { ...sendHistory };
   for (const item of batch) reserved[item.key] = { count: count(item.key) + 1, retryAt: now + 60_000 + restoreResendDelay };
   const sending = { ...job, radio, pending, keys, errors: 0, sendHistory: reserved,
-    state: 'sending', nextAt: now + restoreReadInterval, message: 'Überträgt ' + label + ' …' };
+    currentRoomId: task.room?.id, state: 'sending', nextAt: now + restoreReadInterval, message: 'Überträgt ' + label + ' …' };
   await saveRestoreJob(host, sending);
   const sent = new Set();
   let result;
@@ -550,6 +630,7 @@ async function deviceEnrollment(request, response) {
       || (!backupId.test(input.backupId) && !snapshotId.test(input.backupId)))) {
       throw new Error('Ungültige Sicherung für die Gerätezuordnung.');
     }
+    if (input.restoreWeeks === true && !input.backupId) throw new Error('Wähle eine Sicherung für die Wochenpläne.');
     if (input.action === 'assign' && (!/^[0-9A-F]{6}$/.test(input.address ?? '')
         || !/^[A-Za-z0-9]{10}$/.test(input.serial ?? '')
         || (input.roomId != null ? !Number.isInteger(input.roomId) || input.roomId < 1 || input.roomId > 255
@@ -557,13 +638,20 @@ async function deviceEnrollment(request, response) {
       throw new Error('Gerät und Zielraum sind erforderlich.');
     }
   } catch (error) { return json(response, 400, { error: error.message }); }
-  if (roomBusy) return json(response, 409, { error: 'Ein Cube wird gerade verarbeitet.' });
+  if (roomBusy) return json(response, 409, { code: 'CUBE_BUSY', error: 'Ein Cube wird gerade verarbeitet.' });
   roomBusy = true;
   try {
     const host = input.cube;
+    const autoBackup = input.action === 'assign' && input.restoreWeeks === true ? await getBackup(host, input.backupId) : null;
+    const existing = autoBackup ? await readRestoreJob(host) : null;
+    if (existing?.active && (!existing.enrollmentRooms || existing.backupId !== autoBackup.id)) {
+      return json(response, 409, { error: 'Auf dem Cube läuft eine Wiederherstellung aus einem anderen Auftrag.' });
+    }
+    let verifiedLines;
+    let verifiedIdentity;
     const id = input.backupId ?? await activeId();
     let saved;
-    if (input.backupId) saved = (await getBackup(host, id)).lines;
+    if (input.backupId) saved = (autoBackup ?? await getBackup(host, id)).lines;
     else if (id) {
       const archived = JSON.parse(await readFile(new URL(id + '/max-backup.json', snapshotRoot), 'utf8'));
       saved = archived.cubes[host]?.lines;
@@ -584,8 +672,17 @@ async function deviceEnrollment(request, response) {
         const file = new URL('device-enrollment-' + randomUUID() + '.json', settingsRoot);
         await writeFile(file, JSON.stringify({ cube: host, capturedAt: new Date().toISOString(), lines }) + '\n',
           { mode: 0o600, flag: 'wx' });
-      });
+      }, lines => { verifiedLines = lines; verifiedIdentity = identity; });
     });
+    if (autoBackup) {
+      try {
+        result.weekRestore = restoreJobStatus(await queueEnrollmentRestore(host, verifiedIdentity,
+          autoBackup, verifiedLines, result, input.serial, existing));
+      } catch (error) {
+        result.weekRestoreError = error.message;
+        console.error('Wochenplan nach Anlernen', error.message);
+      }
+    }
     return json(response, 200, result);
   } catch (error) {
     console.error('Gerät anlernen', error.message);

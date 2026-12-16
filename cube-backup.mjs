@@ -46,7 +46,7 @@ export function prepareRestore(saved, live, roomId, weeksOnly = false) {
   for (const source of wanted.rooms) {
     const savedMembers = wanted.devices.filter(device => device.roomId === source.id);
     if (!savedMembers.length) {
-      skipped.push({ name: source.name, message: 'Der gesicherte Raum enthält keine Geräte zur Zuordnung.' });
+      skipped.push({ savedRoomId: source.id, name: source.name, message: 'Der gesicherte Raum enthält keine Geräte zur Zuordnung.' });
       continue;
     }
     const matches = savedMembers.map(saved => {
@@ -57,7 +57,7 @@ export function prepareRestore(saved, live, roomId, weeksOnly = false) {
     const target = rooms.find(room => room.id === matches[0].live?.roomId);
     if (missing.length || !target || matches.some(match => match.live.roomId !== target.id)
         || devices.filter(device => device.roomId === target.id).length !== matches.length) {
-      skipped.push({ name: source.name, message: missing.length
+      skipped.push({ savedRoomId: source.id, name: source.name, message: missing.length
         ? 'Fehlende oder nicht eindeutig zuordenbare Geräte: ' + missing.map(match => match.saved.name).join(', ')
         : 'Die gesicherten Geräte sind heute anders auf Räume verteilt.' });
       continue;
@@ -69,7 +69,7 @@ export function prepareRestore(saved, live, roomId, weeksOnly = false) {
         || record.subarray(1, 4).toString('hex').toUpperCase() !== live.address;
     });
     if (incomplete.length) {
-      skipped.push({ name: source.name, message: 'Keine vollständige Konfiguration oder abweichende Funkgruppe: '
+      skipped.push({ savedRoomId: source.id, name: source.name, message: 'Keine vollständige Konfiguration oder abweichende Funkgruppe: '
         + incomplete.map(match => match.live.name).join(', ') });
       continue;
     }
@@ -88,7 +88,7 @@ export function prepareRestore(saved, live, roomId, weeksOnly = false) {
       try {
         schedulePairs.push({ before: decodeWeek(beforeRecord, device), after: decodeWeek(afterRecord, saved) });
       } catch (error) {
-        skipped.push({ name: source.name + ' · ' + device.name, message: error.message });
+        skipped.push({ savedRoomId: source.id, name: source.name + ' · ' + device.name, message: error.message });
       }
       if (!weeksOnly) {
         try {
@@ -100,7 +100,7 @@ export function prepareRestore(saved, live, roomId, weeksOnly = false) {
           validateChanges(changes);
           configurations.push(...buildConfigurationPlan(live, [device], changes));
         } catch (error) {
-          skipped.push({ name: source.name + ' · ' + device.name, message: error.message });
+          skipped.push({ savedRoomId: source.id, name: source.name + ' · ' + device.name, message: error.message });
         }
       }
     }
@@ -113,7 +113,7 @@ export function prepareRestore(saved, live, roomId, weeksOnly = false) {
       if (schedulePairs.every(pair => JSON.stringify(pair.after[day]) === JSON.stringify(desired))) days[day] = desired;
       else differing.push(day);
     }
-    if (differing.length) skipped.push({ name: source.name, message: 'Unterschiedliche gesicherte Wochenpläne für '
+    if (differing.length) skipped.push({ savedRoomId: source.id, name: source.name, message: 'Unterschiedliche gesicherte Wochenpläne für '
       + differing.join(', ') + '. Diese Tage werden übersprungen.' });
     if (Object.keys(days).length) {
       const members = thermostats.map(match => match.live);
@@ -121,7 +121,7 @@ export function prepareRestore(saved, live, roomId, weeksOnly = false) {
         buildWeekPlan(live, { devices: members }, [target.id], days);
         weekRequests.push({ room: target, days, devices: members });
       } catch (error) {
-        skipped.push({ name: source.name, message: error.message });
+        skipped.push({ savedRoomId: source.id, name: source.name, message: error.message });
       }
     }
   }

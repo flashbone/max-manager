@@ -337,7 +337,7 @@ export async function setWallDisplay(host, identity, choice) {
   return { confirmed: false };
 }
 
-export async function assignDevice(host, identity, saved, choice, backup) {
+export async function assignDevice(host, identity, saved, choice, backup, onVerified) {
   const expected = await cubeSession(host, identity, async (lines, socket, readLine) => {
     const current = topology(lines);
     const options = enrollmentOptions(lines, identity, saved);
@@ -371,6 +371,7 @@ export async function assignDevice(host, identity, saved, choice, backup) {
       item.address === expected.address && item.serial === expected.serial)) {
       throw new Error('Die Raumzuordnung wurde beim Zurücklesen noch nicht bestätigt.');
     }
+    onVerified?.(lines);
     return { roomId: expected.roomId, roomName: expected.roomName };
   });
 }

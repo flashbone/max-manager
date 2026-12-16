@@ -111,6 +111,7 @@ function send(c,socket,command) {
   if(code===0x11){data.subarray(0,d.typeId===3?4:7).copy(bytes,18);if(d.typeId===3)data.subarray(4,6).copy(bytes,204);}
   if(code===0x12)data.copy(bytes,25);
   if(code===0x10){
+    c.weekTargets?.push(buffer[9]);
     const update=()=>{
       for(const item of c.devices.values()){
         if(item.roomId!==buffer[9]||item.typeId===4)continue;
@@ -311,6 +312,55 @@ try {
         assert.equal((await post(backup,{action:'capture'},201)).backup.devices,1);
       });
     } finally { Object.assign(c,previous); }
+  });
+  await test('Anlernen reiht vollständige Räume ein und bevorzugt Büro bei freier Funkreserve', async () => {
+    const original = fixture.get(first);
+    const simulationBefore = {...original};
+    const simulation = fakeCube(original.info.address, original.info.serial);
+    const members = [...simulation.devices.values()];
+    simulation.metadata = Buffer.concat([Buffer.from([0x56,2,2]),room(1,'Büro','AA0001'),
+      room(2,'Flur','AA0004'),Buffer.from([4]),...members.map(descriptor),Buffer.from([1])]);
+    Object.assign(original, simulation);
+    try {
+      await freshStart([first], 'enrollment-restore', async data => {
+        const {backup: saved}=await post(backup,{action:'capture'},201);
+        original.metadata=Buffer.alloc(0);
+        original.duty=100;
+        original.weekTargets=[];
+        for (const device of members) {
+          device.roomId=0;
+          const config=original.configs.get(device.address);
+          config[5]=0;
+          if (device.typeId!==4) config.writeUInt16BE((40<<9)|288,device.typeId===3?22:29);
+        }
+        const assign=(device,target)=>post('/device-enrollment',{cube:first,action:'assign',backupId:saved.id,
+          restoreWeeks:true,address:device.address,serial:device.serial,...target});
+        const hallway=await assign(members[3],{newRoom:'Flur'});
+        assert.equal(hallway.weekRestore.rooms.find(item=>item.name==='Flur').pending,1);
+        const office=await assign(members[0],{newRoom:'Büro'});
+        assert.equal(office.weekRestore.rooms.find(item=>item.name==='Büro').state,'pairing');
+        await assign(members[1],{roomId:office.roomId});
+        const complete=await assign(members[2],{roomId:office.roomId});
+        assert.equal(complete.weekRestore.rooms[0].name,'Büro');
+        assert.equal(complete.weekRestore.rooms[0].pending,1);
+        assert.equal(complete.weekRestore.rooms[0].priority,true);
+        assert.deepEqual(original.weekTargets,[]);
+        await until(async()=>(await get(backup+'&job=1')).job?.state==='waiting','Restore wartet nicht auf Funkbudget');
+        original.duty=2;
+        const file=join(data,'settings','cube-restore-job-'+first+'.json');
+        const queued=JSON.parse(await readFile(file,'utf8'));
+        const temporary=file+'.test';
+        await writeJson(temporary,{...queued,nextAt:0});
+        await rename(temporary,file);
+        const done=await until(async()=>{
+          const {job}=await get(backup+'&job=1');
+          return job?.state==='done' && job;
+        },'Wochenpläne wurden nicht bestätigt');
+        assert.deepEqual(original.weekTargets,[office.roomId,hallway.roomId]);
+        assert.ok(done.rooms.every(item=>item.state==='done' && item.pending===0));
+        delete original.weekTargets;
+      });
+    } finally { Object.assign(original,simulationBefore); }
   });
   if(process.env.MAX_MANAGER_TEST_BROWSER) {
     for (const hosts of [[first],[second,first]]) {
