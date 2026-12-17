@@ -124,6 +124,12 @@ docker compose logs --tail 60 max-manager
 - **Dashboard nicht erreichbar:** Prüfe den Containerstatus und ob Port `8080` am Docker-Host frei ist. Beim Zugriff aus dem Heimnetz müssen die Adresse im Browser und `DASHBOARD_LAN_HOST` übereinstimmen.
 - **Cube liefert keine Live-Daten:** Prüfe die IP-Adresse, die Erreichbarkeit auf TCP-Port `62910` und ob eine andere MAX!-Anwendung den Cube gerade abfragt.
 
+#### Fenster- oder Türkontakt mit Funkfehler neu anlernen
+
+1. Öffne unter **Live** den betroffenen Raum, klappe **Geräte anzeigen** auf und suche den Kontakt. Wenn der Funkfehler nach dem Öffnen und Schließen bestehen bleibt, versuche **Vom Cube entfernen**.
+2. Bei einem gemeldeten Funkverbindungsfehler oder einer unbestätigten Entfernung bietet MAX! Manager **Entfernen erzwingen** an. Bestätige diese Aktion, um die Kopplung aus dem Cube zu löschen. MAX! Manager legt vorher eine Sicherung an und prüft beim erneuten Auslesen, ob der Kontakt aus dem Cube verschwunden ist.
+3. Sobald die Entfernung bestätigt ist, öffne **Ersteinrichtung**, wähle den Cube und klicke auf **Anlernen starten**. Aktiviere den Anlernmodus am Kontakt, wähle seinen Raum und bestätige mit **Gerät dem Raum zuordnen**. Öffne und schließe den Kontakt und kontrolliere den neuen Fensterstatus unter **Live**.
+
 ## Sicherung wiederherstellen und Geräte anlernen
 
 1. Öffne **Backup & Restore**, wähle beim gewünschten Cube eine Sicherung und stelle den Umfang auf **Ganzer Cube**. Klicke auf **Wiederherstellung prüfen**. Wenn alle gesicherten Geräte vorhanden sind und die Vorschau Änderungen zeigt, starte die Rücksicherung mit **Auf diesen Cube zurückspielen**. Mit **Nur Wochenpläne** beschränkst du diesen manuellen Auftrag auf die Wochenpläne.
