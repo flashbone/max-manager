@@ -153,12 +153,17 @@ function linkable(a, b) {
 export async function manageDevice(host, identity, choice, backup) {
   let safetyId;
   let changed = false;
+  let removal;
+  let removalFeedback;
   try {
     const planned = await cubeSession(host, identity, async (lines, socket, readLine) => {
       const current = topology(lines);
       const device = current.devices.find(item => item.address === choice.address && item.serial === choice.serial);
       if (!device || device.roomId !== choice.sourceRoomId) throw new Error('Gerät oder bisheriger Raum hat sich geändert.');
       const moving = choice.action === 'move';
+      if (choice.force && (moving || device.typeId !== 4)) {
+        throw new Error('Erzwungenes Entfernen ist nur für Fenster- und Türkontakte möglich.');
+      }
       const destination = moving ? current.rooms.find(room => room.id === choice.roomId) : null;
       if (moving && (!destination || destination.id === device.roomId)) throw new Error('Ungültiger Zielraum.');
       const data = changedDeviceMetadata(current, device, destination);
@@ -167,11 +172,13 @@ export async function manageDevice(host, identity, choice, backup) {
       if (!moving) {
         safetyId = await backup(lines);
         changed = true;
-        socket.write('t:01,0,' + address.toString('base64') + '\r\n');
+        removal = { device, destination };
+        // The second field is the Cube protocol's force flag.
+        socket.write('t:01,' + (choice.force ? '1' : '0') + ',' + address.toString('base64') + '\r\n');
         let reply;
         do { reply = await readLine(); } while (!reply.startsWith('A:') && !reply.startsWith('S:'));
-        if (!reply.startsWith('A:')) throw new Error('Cube meldet keine Löschbestätigung (' + reply + ').');
-        return { device, destination };
+        if (!reply.startsWith('A:')) removalFeedback = 'Cube meldet keine Löschbestätigung (' + reply + ').';
+        return removal;
       }
       const former = current.devices.filter(item => item.address !== device.address && item.roomId === device.roomId
         && linkable(item, device));
@@ -218,9 +225,14 @@ export async function manageDevice(host, identity, choice, backup) {
       socket.write('m:00,' + data.toString('base64') + '\r\n');
       await delay(350);
       return { device, destination };
-    }, 28_000);
+    }, choice.action === 'remove' ? 8_000 : 28_000).catch(error => {
+      if (!removal) throw error;
+      removalFeedback = error.message;
+      return removal;
+    });
     if (planned.faults) return planned;
     const { device, destination } = planned;
+    let cleanedMetadata = false;
     for (let attempt = 0; attempt < 4; attempt++) {
       await delay(attempt ? 1500 : 500);
       const confirmed = await cubeSession(host, identity, async (lines, socket) => {
@@ -231,16 +243,22 @@ export async function manageDevice(host, identity, choice, backup) {
           && (!record || record[5] === destination.id);
         if (record || decodeStatus(lines).has(device.address)) return false;
         if (!item) return true;
+        if (cleanedMetadata) return false;
         // The Cube has deleted the radio device but may still publish its old room list.
         if (item.serial !== device.serial || item.roomId !== device.roomId) throw new Error('Geräteeintrag hat sich geändert.');
         const updated = changedDeviceMetadata(current, item, null);
+        cleanedMetadata = true;
         socket.write('m:00,' + updated.toString('base64') + '\r\n');
         await delay(350);
         return false;
       });
       if (confirmed) return { confirmed, roomName: destination?.name, safetyId };
     }
-    return { confirmed: false, roomName: destination?.name, safetyId };
+    if (!destination) {
+      return { confirmed: false, safetyId, canForceRemove: device.typeId === 4 && !choice.force,
+        message: 'Der Cube führt das Gerät weiterhin.' + (removalFeedback ? ' ' + removalFeedback : '') };
+    }
+    return { confirmed: false, roomName: destination.name, safetyId };
   } catch (error) {
     if (changed) throw new Error(error.message + ' Der Vorgang kann teilweise ausgeführt worden sein. Sicherung: ' + safetyId);
     throw error;

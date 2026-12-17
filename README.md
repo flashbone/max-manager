@@ -23,6 +23,7 @@ MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. D
 - **Geräte anlernen.** Starte das 60-Sekunden-Anlernfenster, prüfe unzugeordnete Geräte und weise sie einem vorhandenen oder neuen Raum zu. Beim Anlernen aus einer Sicherung schlägt MAX! Manager für wiedererkannte Geräte die gesicherten Namen und Räume vor.
 - **Cube-Uhr einrichten.** Lies die Cube-Uhr aus und stelle sie in der Ersteinrichtung auf `Europe/Berlin` oder `UTC` ein. Für `Europe/Berlin` kannst du die automatische Sommerzeit wählen.
 - **Gerätefehler prüfen.** Lies den Gerätestatus erneut aus und quittiere gemeldete Gerätefehler. Bei ausstehenden Rückmeldungen lassen sich die noch offenen Geräte erneut prüfen.
+- **Unerreichbare Fenster- und Türkontakte entfernen.** Bei einem gemeldeten Funkfehler oder einer unbestätigten Entfernung kannst du **Entfernen erzwingen** wählen. MAX! Manager legt vorher eine Sicherung an und prüft das Ergebnis beim Cube. Für die spätere Nutzung muss der Kontakt neu angelernt werden.
 
 ### Sicherungen, Wiederherstellung und Diagnose
 

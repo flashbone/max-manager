@@ -147,6 +147,7 @@ function commandName(data) {
       0x20: 'Geräte verknüpfen', 0x21: 'Geräteverknüpfung lösen',
       0x22: 'Gerät einem Raum zuordnen', 0x82: 'Thermostat-Display' })[code] ?? 'Funkbefehl';
   }
+  if (/^t:[^,]+,1,/.test(data)) return 'Gerät erzwungen entfernen';
   return ({ 'm:': 'Raum- und Gerätemetadaten schreiben', 'n:': 'Anlernmodus starten',
     'x:': 'Anlernmodus beenden', 't:': 'Gerät entfernen',
     'v:': 'Cube-Uhr einstellen', 'r:': 'Gerätefehler quittieren' })[data.slice(0, 2)];

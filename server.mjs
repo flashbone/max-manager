@@ -699,6 +699,9 @@ async function deviceManagement(request, response) {
     input = JSON.parse(body);
     const validRoom = id => Number.isInteger(id) && id >= 1 && id <= 255;
     if (!validHost(input?.cube) || input.confirmed !== true) throw new Error('Cube und Bestätigung sind erforderlich.');
+    if (input.force !== undefined && (input.action !== 'remove' || typeof input.force !== 'boolean')) {
+      throw new Error('Ungültige Option zum Entfernen.');
+    }
     if (['create-room', 'delete-room'].includes(input.action)) {
       if (typeof input.name !== 'string' || !input.name.trim() || Buffer.byteLength(input.name, 'utf8') > 50
           || (input.action === 'delete-room' && (!validRoom(input.roomId) || !Array.isArray(input.members)
@@ -742,6 +745,10 @@ async function deviceManagement(request, response) {
       }
       return result;
     });
+    if (input.action === 'remove') {
+      diagnostics.record(input.cube, 'Gerät entfernen', result.confirmed ? 'Entfernung vom Cube zurückgelesen'
+        : result.message ?? 'Entfernung offen');
+    }
     return json(response, 200, result);
   } catch (error) {
     console.error('Geräteverwaltung', error.message);

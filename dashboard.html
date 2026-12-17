@@ -1489,6 +1489,9 @@
       }
       const move = element('button', 'Verschieben');
       const remove = element('button', 'Vom Cube entfernen');
+      const forceRemove = element('button', 'Entfernen erzwingen');
+      forceRemove.type = 'button';
+      forceRemove.hidden = device.typeId !== 4 || liveCubes[host]?.devices?.[device.address]?.linkError !== true;
       const moveHint = device.typeId === 4 ? 'Falls nötig, den Kontakt nach dem Verschieben einmal schließen und wieder öffnen, damit er seinen Zustand im neuen Raum meldet.' : '';
       move.type = remove.type = 'button';
       move.disabled = true;
@@ -1506,17 +1509,19 @@
         message.hidden = false;
       }
       let busy = false;
-      async function change(action) {
+      async function change(action, force = false) {
         if (busy) return;
         const name = deviceName(host, device);
         const destination = rooms.find(room => String(room.id) === target.value);
         if (action === 'move' && !destination) return;
         const question = action === 'move'
           ? '„' + name + '“ nach „' + roomName(host, destination) + '“ verschieben?'
-          : '„' + name + '“ von „' + cubeName(host) + '“ entfernen? Um das Gerät wieder zu verwenden, muss es neu angelernt werden.';
+          : force
+            ? 'Entfernen von „' + name + '“ auf „' + cubeName(host) + '“ erzwingen? Die Kopplung wird gelöscht. Für die erneute Nutzung musst du den Kontakt neu anlernen.'
+            : '„' + name + '“ von „' + cubeName(host) + '“ entfernen? Um das Gerät wieder zu verwenden, muss es neu angelernt werden.';
         if (!window.confirm(action === 'move' && moveHint ? question + '\n\n' + moveHint : question)) return;
         busy = true;
-        move.disabled = remove.disabled = target.disabled = true;
+        move.disabled = remove.disabled = forceRemove.disabled = target.disabled = true;
         faults.replaceChildren();
         faults.hidden = true;
         report('Cube verarbeitet „' + name + '“ …');
@@ -1524,7 +1529,7 @@
           const response = await fetch('/device-management', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ cube: host, address: device.address, serial: device.serial,
-              sourceRoomId: device.roomId, action, confirmed: true, ...(destination && action === 'move' ? { roomId: destination.id } : {}) }),
+              sourceRoomId: device.roomId, action, confirmed: true, ...(force && { force }), ...(destination && action === 'move' ? { roomId: destination.id } : {}) }),
           });
           const result = await response.json();
           if (!response.ok) throw new Error(result.error);
@@ -1550,14 +1555,17 @@
             faults.hidden = false;
             return;
           }
+          if (result.canForceRemove) forceRemove.hidden = false;
           report(result.confirmed
             ? '„' + name + '“ wurde ' + (action === 'move' ? 'nach „' + result.roomName + '“ verschoben.' + (moveHint ? ' ' + moveHint : '') : 'vom Cube entfernt.')
-            : 'Der Cube hat die Änderung für „' + name + '“ noch nicht bestätigt. Prüfe die Live-Ansicht. Sicherung: ' + result.safetyId);
+            : (result.message ?? 'Der Cube hat die Änderung für „' + name + '“ noch nicht bestätigt.')
+              + (result.canForceRemove ? ' Bei einem unerreichbaren Kontakt kannst du das Entfernen erzwingen.' : '')
+              + ' Sicherung: ' + result.safetyId);
         } catch (error) {
           report(name + ' · ' + error.message);
         } finally {
           busy = false;
-          remove.disabled = target.disabled = false;
+          remove.disabled = forceRemove.disabled = target.disabled = false;
           move.disabled = !target.value;
           void loadLive();
         }
@@ -1566,6 +1574,10 @@
       remove.addEventListener('click', () => void change('remove'));
       if (target.options.length > 1) actions.append(target, move);
       actions.append(remove);
+      if (device.typeId === 4) {
+        forceRemove.addEventListener('click', () => void change('remove', true));
+        actions.append(forceRemove);
+      }
       const panel = element('div', '');
       panel.append(actions, inline, faults);
       return panel;

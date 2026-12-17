@@ -100,7 +100,9 @@ function send(c,socket,command) {
       c.devices.get(destination).error=false;
       return socket.write('S:'+hex(c.duty)+',0,'+hex(c.slots)+'\r\n');
     }
+    if (c.unresponsiveRemoval === destination && command.split(',')[1] !== '1') return;
     c.devices.delete(destination);c.configs.delete(destination);
+    if (c.unresponsiveRemoval === destination) return socket.end();
     return socket.write('A:\r\n');
   }
   if(!command.startsWith('s:')) return;
@@ -613,7 +615,16 @@ try {
     assert.equal(top(c).find(d=>d.address===newDevice.address).name,request.name);
   });
   await test('Gerät entfernen und Raum einschließlich zugeordnetem Gerät löschen',async()=>{
-    assert.equal((await manage('remove',selector(window))).confirmed,true);
+    await manage('remove',{...selector(wall),force:true},409);
+    c.unresponsiveRemoval=window.address;
+    try {
+      const outstanding=await manage('remove',selector(window));
+      assert.equal(outstanding.confirmed,false);
+      assert.equal(outstanding.canForceRemove,true);
+      assert.match(outstanding.message,/weiterhin.*Zeitlimit/);
+      assert.ok(top(c).some(item=>item.address===window.address));
+      assert.equal((await manage('remove',{...selector(window),force:true})).confirmed,true);
+    } finally { delete c.unresponsiveRemoval; }
     assert.ok(!top(c).some(item=>item.address===window.address));
     const selected=rooms(c).find(item=>item.name==='Neuer Raum');
     const members=top(c).filter(d=>d.roomId===selected.id).map(d=>d.address+'/'+d.serial);
