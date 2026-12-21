@@ -144,6 +144,12 @@ docker compose logs --tail 60 max-manager
 
 Unter **Wochenplan-Rücksicherung pro Raum** in der Ersteinrichtung siehst du, welche Räume noch auf Geräte warten und wie viele Tage der Cube bereits bestätigt hat. Ab 75 % belegtem Funkbudget oder bei weniger als fünf freien Warteschlangenplätzen wartet MAX! Manager auf Funkreserve. Die Rücksicherung läuft im Hintergrund weiter, auch wenn du das Dashboard schließt.
 
+### Änderungen in der Vorschau prüfen
+
+**Wiederherstellung prüfen** liest den Cube aus und vergleicht ihn mit der gewählten Sicherung. Die Tabelle zeigt pro Raum und Gerät nur die Namen und Thermostateinstellungen, die sich ändern würden. Unter **Aktuell** steht der Wert vom Cube, unter **Gesichert** der Wert aus der Sicherung.
+
+Abweichende Wochenpläne erscheinen mit den betroffenen Wochentagen. Wenn du **Nur Wochenpläne** auswählst, beschränkt sich die Vorschau auf diese. Bei einer Vorschau allein wird nichts zurückgespielt.
+
 ## Kommandozeilenwerkzeuge
 
 Die Werkzeuge laufen lokal mit Node.js 24. Für die Beispiele gelten das Standard-Datenverzeichnis `./data` und die Cube-Adressen aus `.env`.
