@@ -2,6 +2,8 @@
 
 MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. Das Dashboard liest Zustände und schreibt Änderungen direkt über die lokale TCP-Schnittstelle des Cubes. Für den Betrieb genügen Docker Compose, ein Browser und die IPv4-Adresse des Cubes.
 
+Die aktuelle Vorabversion ist [v0.1.0-beta.2](https://github.com/flashbone/max-manager/releases/tag/v0.1.0-beta.2). Die Änderungen und bekannten Einschränkungen stehen in den [Release Notes](https://github.com/flashbone/max-manager/releases).
+
 ## Funktionsumfang
 
 ### Live-Ansicht und Raumsteuerung
@@ -51,14 +53,14 @@ MAX! Manager hat keine Benutzeranmeldung. Die mitgelieferte Compose-Datei bindet
 
 ### Erststart
 
-1. Öffne ein Terminal auf dem Rechner, auf dem Docker läuft. Klone das Repository und wechsle in den Projektordner.
+1. Öffne ein Terminal auf dem Rechner, auf dem Docker läuft. Klone die gewünschte Version und wechsle in den Projektordner. Das Beispiel verwendet die aktuelle Beta.
 
    ```sh
-   git clone https://github.com/flashbone/max-manager.git
+   git clone --branch v0.1.0-beta.2 https://github.com/flashbone/max-manager.git
    cd max-manager
    ```
 
-   Solange das Repository privat ist, brauchst du ein GitHub-Konto mit Zugriff. Wenn du den Quellcode bereits lokal hast, öffne direkt den Ordner mit `docker-compose.yaml`.
+   Wenn du den Quellcode bereits lokal hast, öffne direkt den Ordner mit `docker-compose.yaml`.
 
    Kopiere dort `.env.example` nach `.env`.
 
@@ -183,6 +185,13 @@ Die allgemeine Browserprüfung kann auch separat mit einem laufenden Dashboard u
 ```sh
 node tests/max-manager-ui-check.mjs http://127.0.0.1:8080 /pfad/zu/chrome
 ```
+
+## Fehler und Sicherheitsprobleme melden
+
+- **Fehler** meldest du mit der [Fehlerbericht-Vorlage auf GitHub](https://github.com/flashbone/max-manager/issues/new?template=fehlerbericht.yml). Gib die Version und die Schritte an, mit denen sich das Problem nachvollziehen lässt.
+- **Sicherheitsprobleme** meldest du vertraulich über den in [SECURITY.md](SECURITY.md) beschriebenen Weg.
+
+Teile bei Bedarf bereinigte Protokollauszüge oder Screenshots. Entferne vorher IP-Adressen, Seriennummern, persönliche Raum- oder Gerätenamen und Zugangsdaten. Sicherungen und `.env`-Dateien enthalten private Daten und gehören in einen vertraulichen Austausch.
 
 ## Lizenz
 

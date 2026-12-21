@@ -1,0 +1,36 @@
+name: Fehlerbericht
+description: Einen nachvollziehbaren Funktionsfehler in MAX! Manager melden.
+title: "[Fehler] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Für vermutete Schwachstellen nutze den [vertraulichen Meldeweg](https://github.com/flashbone/max-manager/blob/main/SECURITY.md).
+        Entferne IP-Adressen, Seriennummern, persönliche Raum- oder Gerätenamen und Zugangsdaten aus deinen Angaben. Lass vollständige Sicherungen und `.env`-Dateien weg.
+  - type: input
+    id: version
+    attributes:
+      label: MAX! Manager-Version
+      description: Gib den Release-Tag oder die Commit-ID an.
+      placeholder: v0.1.0-beta.2
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Schritte zum Nachvollziehen
+      description: Beschreibe, welche Ansicht du geöffnet und welche Aktionen du ausgeführt hast.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Erwartetes und beobachtetes Verhalten
+      description: Was sollte passieren und was ist stattdessen passiert?
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Umgebung und bereinigte Diagnose
+      description: Falls relevant, ergänze Docker- und Browserversion, Cube-Firmware oder einen kurzen bereinigten Protokollauszug.
