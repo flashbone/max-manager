@@ -4,6 +4,8 @@ MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. D
 
 Die aktuelle Vorabversion ist [v0.1.0-beta.2](https://github.com/flashbone/max-manager/releases/tag/v0.1.0-beta.2). Die Änderungen und bekannten Einschränkungen stehen in den [Release Notes](https://github.com/flashbone/max-manager/releases).
 
+[Fehler und Sicherheitsprobleme melden](#fehler-und-sicherheitsprobleme-melden)
+
 ## Funktionsumfang
 
 ### Live-Ansicht und Raumsteuerung
