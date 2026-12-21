@@ -5,6 +5,7 @@ on:
   pull_request:
 
 permissions:
+  actions: read
   contents: read
 
 jobs:
@@ -15,10 +16,29 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Check whether this tag's commit passed on main
+        id: tag_check
+        if: github.event_name == 'push' && github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          commit=$(git rev-parse HEAD)
+          if run_url=$(timeout 15s gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/tests.yml/runs" \
+            -f branch=main -f event=push -f status=success -f head_sha="$commit" -F per_page=1 \
+            --jq '.workflow_runs[0].html_url // empty'); then
+            if [[ -n "$run_url" ]]; then
+              echo "skip=true" >> "$GITHUB_OUTPUT"
+              echo "Skipping duplicate tests for $commit. Successful main run: $run_url"
+            fi
+          else
+            echo "::warning::Could not verify a successful main run. Running the tests for this tag."
+          fi
       - uses: actions/setup-node@v6
+        if: steps.tag_check.outputs.skip != 'true'
         with:
           node-version: '24'
       - name: Run release and dashboard tests
+        if: steps.tag_check.outputs.skip != 'true'
         run: |
           export MAX_MANAGER_TEST_BROWSER="$(command -v google-chrome)"
           test -x "$MAX_MANAGER_TEST_BROWSER"

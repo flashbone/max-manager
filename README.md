@@ -180,7 +180,7 @@ Die Funktionsprüfung benötigt Node.js 24. Sie prüft den Erststart mit einem u
 node tests/max-manager-release-check.mjs
 ```
 
-Wenn `MAX_MANAGER_TEST_BROWSER` auf die Chrome-Anwendung zeigt, prüft die Funktionsprüfung zusätzlich beide Erststartvarianten im Browser. Der Wiederherstellungstest klickt sich dann von der Sicherungsauswahl über das Anlernen bis zur Bestätigung der Wochenpläne pro Raum durch. Er prüft auch die Funkpause und die Übertragungsreihenfolge. GitHub Actions führt diese Tests bei Pushes und Pull Requests mit simulierten Cubes aus.
+Wenn `MAX_MANAGER_TEST_BROWSER` auf die Chrome-Anwendung zeigt, prüft die Funktionsprüfung zusätzlich beide Erststartvarianten im Browser. Der Wiederherstellungstest klickt sich dann von der Sicherungsauswahl über das Anlernen bis zur Bestätigung der Wochenpläne pro Raum durch. Er prüft auch die Funkpause und die Übertragungsreihenfolge. GitHub Actions führt diese Tests bei Pushes und Pull Requests mit simulierten Cubes aus. Beim Push eines Tags werden die Tests übersprungen, wenn derselbe Commit diesen Workflow nach einem Push auf `main` bereits erfolgreich durchlaufen hat.
 
 Die allgemeine Browserprüfung kann auch separat mit einem laufenden Dashboard und erreichbaren Cubes ausgeführt werden. Der optionale zweite Parameter ist der Pfad zur Chrome-Anwendung.
 
