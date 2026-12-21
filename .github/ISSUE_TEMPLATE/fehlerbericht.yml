@@ -12,7 +12,7 @@ body:
     attributes:
       label: MAX! Manager-Version
       description: Gib den Release-Tag oder die Commit-ID an.
-      placeholder: v0.1.0-beta.2
+      placeholder: v0.1.0
     validations:
       required: true
   - type: textarea

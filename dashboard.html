@@ -1179,6 +1179,7 @@
     const arrangeButton = document.querySelector('#arrange-rooms');
     const createRoomButton = document.querySelector('#create-room');
     createRoomButton.hidden = !showLive;
+    createRoomButton.disabled = true;
     createRoomButton.addEventListener('click', () => {
       const host = cube.value;
       const name = window.prompt('Name des neuen Raums auf „' + cubeName(host) + '“')?.trim();
@@ -1427,7 +1428,7 @@
       } catch (error) {
         notice.textContent = error.message;
       } finally {
-        button.disabled = false;
+        button.disabled = button === createRoomButton && !canManageTopology(cube.value);
         void loadLive();
       }
     }
@@ -1685,7 +1686,11 @@
       if (showLive) {
         const checkedAt = Date.parse(live?.checkedAt);
         const timestamp = Number.isFinite(checkedAt) ? date.format(new Date(checkedAt)) : null;
-        const issue = live?.error ?? live?.metadataError;
+        const issue = live?.metadataError
+          ? live.metadataError + '. Änderungen an Räumen und Geräten sind in der Live-Ansicht gesperrt. Prüfe den Cube erneut. Nach einem Reset hilft die Ersteinrichtung.'
+          : live?.metadataBlocks > 1
+            ? 'Der Cube liefert Raum- und Gerätedaten in mehreren Metadatenblöcken. Anlegen, Löschen, Umbenennen, Verschieben und die Display-Einstellung sind hier gesperrt.'
+            : live?.error;
         const message = issue ? (timestamp ? 'Letzte Live-Abfrage ' + timestamp + ' · ' : '') + issue
           : fresh ? 'Live-Status vom ' + timestamp + ' · Abfrage alle 30 Sekunden'
             : timestamp ? 'Keine aktuellen Live-Daten · letzter Versuch ' + timestamp
@@ -1711,6 +1716,11 @@
       updateRoomNames();
     }
 
+    function canManageTopology(host) {
+      const live = liveCubes[host];
+      return live?.metadataBlocks === 1 && Date.now() - Date.parse(live.checkedAt) < 60_000;
+    }
+
     function updateLiveInventory() {
       if (!showLive) return;
       const parts = [];
@@ -1728,7 +1738,7 @@
           return week ? [{ address: device.address, name: device.name, week }] : [];
         });
         const entry = inventory.cubes[host];
-        parts.push([entry.info, entry.rooms.map(room => room.id),
+        parts.push([entry.info, current.metadataBlocks, entry.rooms.map(room => room.id),
           entry.devices.map(device => [device.address,device.roomId,device.typeId,Boolean(device.configuration),Boolean(current.weeks?.[device.address])])]);
       }
       const next = JSON.stringify(parts);
@@ -1744,6 +1754,8 @@
       scheduleViews.length = 0;
       roomRows.length = 0;
       const current = inventory.cubes[cube.value];
+      const manageTopology = showLive && canManageTopology(cube.value);
+      createRoomButton.disabled = !manageTopology;
       cubeInfo.hidden = !current.info;
       if (current.info) {
         const { serial, address, firmwareCode } = current.info;
@@ -1795,7 +1807,7 @@
         heading.className = 'room-titlebar';
         const title = element('h3', roomName(cube.value, group));
         heading.append(title);
-        if (showLive && group.id) {
+        if (manageTopology && group.id) {
           const management = element('details', '');
           management.className = 'room-manage';
           const remove = deleteRoomButton(cube.value, group, members);
@@ -1841,7 +1853,7 @@
         const card = element('article', '');
         const deviceTitle = element('h4', deviceName(cube.value, device));
         card.append(deviceTitle, element('p', device.type));
-        if (showLive) card.append(...renameButton(cube.value, device, 'device'),
+        if (manageTopology) card.append(...renameButton(cube.value, device, 'device'),
           deviceManagement(cube.value, device, current.rooms));
         const primaryAddress = primaryByRoom.get(device.roomId);
         const isPrimary = primaryAddress === device.address;
@@ -1873,7 +1885,7 @@
           checkStatus = thermostatStatusCheck(cube.value, device, result);
           card.append(acknowledge, checkStatus, result);
         }
-        const display = showLive && device.typeId === 3 ? wallDisplayEditor(cube.value, device) : null;
+        const display = manageTopology && device.typeId === 3 ? wallDisplayEditor(cube.value, device) : null;
         if (display) card.append(display.panel);
         statusRows.set(device.address, { node: reading, device, battery, acknowledge, checkStatus, display, title: deviceTitle });
         const sourceRoom = current.rooms.find(item => item.id === device.roomId);

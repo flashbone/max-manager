@@ -33,10 +33,7 @@ export function validateCubeBackup(lines) {
 
 export function prepareRestore(saved, live, roomId, weeksOnly = false) {
   const wanted = model(saved, roomId);
-  const blocks = live.filter(line => line.startsWith('M:'));
-  const metadata = blocks.length === 1 && blocks[0] === 'M:'
-    ? { count: 1, data: Buffer.from([0x56, 2, 0, 0, 1]) }
-    : readMetadata(live);
+  const metadata = readMetadata(live, { allowEmpty: true });
   const rooms = readRooms(metadata.data);
   const devices = readDevices(metadata.data);
   const records = decodeConfigurations(live);

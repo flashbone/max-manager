@@ -220,13 +220,15 @@ async function readCubeStatus(host, identity) {
     const records = decodeStatus(lines);
     let names;
     let metadataError;
+    let metadataBlocks;
     const types = ['Cube', 'Heizkörperthermostat', 'Heizkörperthermostat Plus', 'Wandthermostat', 'Fensterkontakt', 'Eco-Taster'];
     let topology = [];
     try {
-      const { data } = readMetadata(lines);
+      const { data, count } = readMetadata(lines);
       names = metadataNames(data);
       topology = readDevices(data).map(({ start, end, ...device }) =>
         ({ ...device, type: types[device.typeId] ?? 'Unbekannt' }));
+      metadataBlocks = count;
     } catch (error) {
       metadataError = error.message;
     }
@@ -246,7 +248,7 @@ async function readCubeStatus(host, identity) {
     const missing = topology.length - Object.values(devices).filter(Boolean).length;
     const error = missing === topology.length && missing > 0
       ? 'Der Cube meldet keine Gerätezustände oder Wochenprogramme.' : undefined;
-    return { info, topology, devices, configurations, weeks, ...names, metadataError, error };
+    return { info, topology, devices, configurations, weeks, ...names, metadataBlocks, metadataError, error };
   });
 }
 

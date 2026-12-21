@@ -2,7 +2,7 @@
 
 MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. Das Dashboard liest Zustände und schreibt Änderungen direkt über die lokale TCP-Schnittstelle des Cubes. Für den Betrieb genügen Docker Compose, ein Browser und die IPv4-Adresse des Cubes.
 
-Die aktuelle Vorabversion ist [v0.1.0-beta.2](https://github.com/flashbone/max-manager/releases/tag/v0.1.0-beta.2). Die Änderungen und bekannten Einschränkungen stehen in den [Release Notes](https://github.com/flashbone/max-manager/releases).
+Die erste stabile Version ist [v0.1.0](https://github.com/flashbone/max-manager/releases/tag/v0.1.0). Die Änderungen und bekannten Einschränkungen stehen in den [Release Notes zu v0.1.0](RELEASE-NOTES-v0.1.0.md).
 
 [Fehler und Sicherheitsprobleme melden](#fehler-und-sicherheitsprobleme-melden)
 
@@ -38,7 +38,7 @@ Die aktuelle Vorabversion ist [v0.1.0-beta.2](https://github.com/flashbone/max-m
 ### Kompatibilität und Betrieb
 
 - Zu den erkannten Gerätetypen gehören Heizkörperthermostate, Heizkörperthermostate Plus, Wandthermostate, Fensterkontakte und Eco-Taster. Verfügbare Messwerte und Einstellungen hängen vom Gerät und seinen Rückmeldungen ab.
-- Gerätezuordnung und Umbenennung setzen derzeit Raummetadaten mit einem Block voraus.
+- Bei mehreren vollständigen Raummetadatenblöcken bleiben Räume und Geräte sichtbar. Anlegen, Löschen, Umbenennen, Verschieben, Anlernen und die Display-Einstellung am Wandthermostat setzen einen Block voraus. Bei leeren Raummetadaten sperrt die Live-Ansicht Änderungen an Räumen und Geräten. Die Ersteinrichtung erlaubt das Anlernen, wenn der Cube keine Geräte mit bestehender oder unbekannter Raumzuordnung meldet.
 - Eine Rücksicherung setzt die passende Cube-Identität und eine eindeutige Gerätezuordnung voraus. Fehlen Kopplungen, müssen die Geräte erneut angelernt werden. Wenn gespeicherte Wochenpläne verschiedener Thermostate eines Raums an einem Tag voneinander abweichen, zeigt die Vorschau diesen Konflikt an und überspringt den betroffenen Tag.
 - Der Standardzugriff erfolgt lokal am Docker-Host. Für Geräte im Heimnetz kannst du die LAN-Bindung konfigurieren. Das Dashboard besitzt keine Benutzeranmeldung und ist für ein vertrauenswürdiges lokales Netzwerk vorgesehen.
 
@@ -55,10 +55,10 @@ MAX! Manager hat keine Benutzeranmeldung. Die mitgelieferte Compose-Datei bindet
 
 ### Erststart
 
-1. Öffne ein Terminal auf dem Rechner, auf dem Docker läuft. Klone die gewünschte Version und wechsle in den Projektordner. Das Beispiel verwendet die aktuelle Beta.
+1. Öffne ein Terminal auf dem Rechner, auf dem Docker läuft. Klone die stabile Version und wechsle in den Projektordner.
 
    ```sh
-   git clone --branch v0.1.0-beta.2 https://github.com/flashbone/max-manager.git
+   git clone --branch v0.1.0 https://github.com/flashbone/max-manager.git
    cd max-manager
    ```
 

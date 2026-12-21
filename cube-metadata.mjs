@@ -1,11 +1,27 @@
 import { createConnection } from 'node:net';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
+import { decodeConfigurations } from './decode-configuration.mjs';
+import { decodeStatus } from './decode-status.mjs';
 
-export function readMetadata(lines) {
+export function readMetadata(lines, { allowEmpty = false } = {}) {
+  const metadataLines = lines.filter(line => line.startsWith('M:'));
+  if (allowEmpty && metadataLines.length === 1 && metadataLines[0] === 'M:') {
+    const { address: cube } = readCubeIdentity(lines);
+    const configurations = decodeConfigurations(lines);
+    const addresses = new Set([...configurations.keys(), ...decodeStatus(lines).keys()]);
+    addresses.delete(cube);
+    for (const address of addresses) {
+      const record = configurations.get(address);
+      if (!record || record.length < 18 || record[5] !== 0) {
+        throw new Error('Der Cube meldet leere Raummetadaten, liefert aber noch Gerätedaten mit bestehender oder unbekannter Raumzuordnung. Prüfe den Cube erneut, bevor du Geräte anlernst oder zuordnest.');
+      }
+    }
+    return { count: 1, data: Buffer.from([0x56, 2, 0, 0, 1]) };
+  }
   const blocks = new Map();
   let count;
-  for (const line of lines.filter(line => line.startsWith('M:'))) {
+  for (const line of metadataLines) {
     if (line === 'M:') throw new Error('Der Cube meldet leere Raummetadaten');
     const match = /^M:([0-9a-f]{2}),([0-9a-f]{2}),([A-Za-z0-9+/]+={0,2})$/i.exec(line);
     if (!match) throw new Error('Ungültiger Metadatenblock');
@@ -21,6 +37,12 @@ export function readMetadata(lines) {
   }
   if (!count || blocks.size !== count) throw new Error('Unvollständige Metadaten');
   return { count, data: Buffer.concat(Array.from({ length: count }, (_, i) => blocks.get(i))) };
+}
+
+export function requireSingleMetadataBlock({ count }) {
+  if (count !== 1) {
+    throw new Error('Der Cube liefert Raum- und Gerätedaten in mehreren Metadatenblöcken. Diese Aktion ist nur mit einem Metadatenblock möglich.');
+  }
 }
 
 export function readRooms(data) {
@@ -68,7 +90,7 @@ export function readDevices(data) {
 
 function patchName(metadata, current, name) {
   // Installed Cubes both use one block. Preserve the block layout and all unknown fields.
-  if (metadata.count !== 1) throw new Error('Umbenennung nur bei Metadaten mit einem Block möglich');
+  requireSingleMetadataBlock(metadata);
 
   if (!current) throw new Error('Eintrag fehlt auf dem Cube');
   const bytes = Buffer.from(name, 'utf8');
@@ -131,8 +153,9 @@ function observeMetadata(host, lines) {
   const configurations = lines.filter(line => line.startsWith('C:')).length;
   let message;
   try {
-    const { data } = readMetadata(lines);
+    const { data, count } = readMetadata(lines);
     message = readRooms(data).length + ' Räume, ' + readDevices(data).length + ' Geräte';
+    if (count > 1) message += ' · ' + count + ' Metadatenblöcke';
   } catch (error) {
     message = lines.includes('M:') ? 'Der Cube meldet leere Raummetadaten'
       : error instanceof TypeError ? 'Ungültige Namen in den Metadaten' : error.message;
@@ -251,7 +274,8 @@ async function renameMetadata(host, expected, patch, backup) {
 
 export async function restoreVerifiedMetadata(host, expected, previous, updated) {
   await renameMetadata(host, expected, metadata => {
-    if (metadata.count !== 1 || !metadata.data.equals(previous)) {
+    requireSingleMetadataBlock(metadata);
+    if (!metadata.data.equals(previous)) {
       throw new Error('Metadaten haben sich seit der Vorschau geändert.');
     }
     return updated;

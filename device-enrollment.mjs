@@ -1,18 +1,14 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { cubeSession, readMetadata, readRooms, readDevices, restoreVerifiedMetadata } from './cube-metadata.mjs';
+import { cubeSession, readMetadata, readRooms, readDevices, requireSingleMetadataBlock, restoreVerifiedMetadata } from './cube-metadata.mjs';
 import { decodeConfigurations } from './decode-configuration.mjs';
 import { decodeStatus, deviceStatus } from './decode-status.mjs';
 
 const types = ['', 'Heizkörperthermostat', 'Heizkörperthermostat Plus', 'Wandthermostat', 'Fensterkontakt', 'Eco-Taster'];
 const isThermostat = device => [1, 2, 3].includes(device.typeId);
 
-function topology(lines) {
-  const blocks = lines.filter(line => line.startsWith('M:'));
-  if (blocks.length === 1 && blocks[0] === 'M:') {
-    return { rooms: [], devices: [], data: Buffer.from([0x56, 2, 0, 0, 1]) };
-  }
-  const metadata = readMetadata(lines);
-  if (metadata.count !== 1) throw new Error('Zuordnung nur für Metadaten mit einem Block möglich.');
+function topology(lines, { allowEmpty = false, writable = true } = {}) {
+  const metadata = readMetadata(lines, { allowEmpty });
+  if (writable) requireSingleMetadataBlock(metadata);
   return { rooms: readRooms(metadata.data), devices: readDevices(metadata.data), data: metadata.data };
 }
 
@@ -26,8 +22,8 @@ function configured(lines, identity) {
 const sameDevice = (a, b) => a.address === b.address && a.serial === b.serial && a.typeId === b.typeId;
 
 export function enrollmentOptions(lines, identity, savedLines) {
-  const live = topology(lines);
-  const saved = savedLines ? topology(savedLines) : { devices: [], rooms: [] };
+  const live = topology(lines, { allowEmpty: true });
+  const saved = savedLines ? topology(savedLines, { allowEmpty: true, writable: false }) : { devices: [], rooms: [] };
   const rooms = live.rooms.map(({ id, name }) => ({ id, name }));
   const devices = configured(lines, identity).filter(device => !live.devices.some(item => sameDevice(item, device)));
   return {
@@ -48,7 +44,7 @@ export async function detectDevice(host, identity, saved, seconds = 60) {
   let opened = false;
   try {
     await cubeSession(host, identity, async (lines, socket, readLine) => {
-      topology(lines);
+      topology(lines, { allowEmpty: true });
       opened = true;
       socket.write('n:' + seconds.toString(16).padStart(4, '0') + '\r\n');
       for (;;) {
@@ -236,7 +232,7 @@ export async function manageDevice(host, identity, choice, backup) {
     for (let attempt = 0; attempt < 4; attempt++) {
       await delay(attempt ? 1500 : 500);
       const confirmed = await cubeSession(host, identity, async (lines, socket) => {
-        const current = topology(lines);
+        const current = topology(lines, { allowEmpty: !destination });
         const item = current.devices.find(entry => entry.address === device.address);
         const record = decodeConfigurations(lines).get(device.address);
         if (destination) return item?.roomId === destination.id && item.serial === device.serial
@@ -322,7 +318,7 @@ export async function manageRoom(host, identity, choice, backup) {
       if (!result.confirmed) throw new Error('Entfernen von „' + device.name + '“ wurde nicht bestätigt.');
       removed++;
     }
-    const current = await cubeSession(host, identity, lines => topology(lines));
+    const current = await cubeSession(host, identity, lines => topology(lines, { allowEmpty: true }));
     if (current.devices.some(device => device.roomId === choice.roomId)) throw new Error('Der Raum enthält noch Geräte.');
     if (current.rooms.some(room => room.id === choice.roomId)) {
       if (!current.rooms.some(room => room.id === choice.roomId && room.name === choice.name)) {
@@ -357,7 +353,7 @@ export async function setWallDisplay(host, identity, choice) {
 
 export async function assignDevice(host, identity, saved, choice, backup, onVerified) {
   const expected = await cubeSession(host, identity, async (lines, socket, readLine) => {
-    const current = topology(lines);
+    const current = topology(lines, { allowEmpty: true });
     const options = enrollmentOptions(lines, identity, saved);
     const device = options.devices.find(item => item.address === choice.address && item.serial === choice.serial);
     if (!device) throw new Error('Das Gerät ist nicht mehr als unzugeordnet verfügbar.');

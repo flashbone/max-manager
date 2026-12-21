@@ -69,8 +69,13 @@ function reading(d) {
 const hex = n => n.toString(16).padStart(2,'0');
 function statuses(c) { return 'L:'+Buffer.concat([...c.devices.values()].map(reading)).toString('base64'); }
 function lines(c) {
+  const middle = Math.floor(c.metadata.length / 2);
+  const metadata = !c.metadata.length ? ['M:'] : c.splitMetadata
+    ? ['M:00,02,' + c.metadata.subarray(0, middle).toString('base64'),
+      'M:01,02,' + c.metadata.subarray(middle).toString('base64')]
+    : ['M:00,01,' + c.metadata.toString('base64')];
   return ['H:'+ [c.info.serial,c.info.address,'0113','0','0',hex(c.duty),hex(c.slots),'1a0c06','1414'].join(','),
-    c.metadata.length ? 'M:00,01,'+c.metadata.toString('base64') : 'M:',
+    ...metadata,
     ...[...c.configs].map(([address, data])=>'C:'+address+','+data.toString('base64')), statuses(c)];
 }
 function fakeCube(address, serial) {
@@ -341,6 +346,95 @@ try {
       });
     } finally { Object.assign(c,previous); }
   });
+  for (const empty of [true, false]) {
+    const variant = empty ? 'leer' : 'mehrteilig';
+    await test('Metadaten ' + variant + ': Schreibsperren, Diagnose und Dashboard', async () => {
+      const originalMetadata = c.metadata;
+      try {
+        await freshStart([first, second], 'metadata-' + variant, async () => {
+          const { backup: saved } = await post(backup, { action: 'capture' }, 201);
+          c.metadata = empty ? Buffer.alloc(0) : patchRoomName({ count: 1, data: originalMetadata }, 1, 'Büro');
+          c.splitMetadata = !empty;
+          const before = c.log.length;
+          const reason = empty ? /leere Raummetadaten/ : /mehreren Metadatenblöcken/;
+          const enrollmentReason = empty ? /bestehender oder unbekannter Raumzuordnung/ : reason;
+          const config = { cube: first, address: wall.address, serial: wall.serial };
+          for (const [path, body] of [
+            ['/room-name', { cube: first, roomId: 1, name: 'Neuer Name' }],
+            ['/device-name', { ...config, name: 'Neuer Name' }],
+          ]) assert.match((await post(path, body, 502)).error, reason);
+          for (const [action, options] of [
+            ['create-room', { name: 'Zusätzlicher Raum' }],
+            ['delete-room', { roomId: 1, name: 'Büro', members: [wall.address + '/' + wall.serial] }],
+            ['move', { ...selector(wall), roomId: 2 }],
+            ['remove', { ...selector(window), force: true }],
+            ['display', { ...selector(wall), display: 'actual' }],
+          ]) assert.match((await manage(action, options, 409)).error, reason);
+          for (const action of ['inspect', 'detect', 'assign']) {
+            assert.match((await post('/device-enrollment', {
+              ...config, action, newRoom: 'Zusätzlicher Raum',
+            }, 409)).error, enrollmentReason);
+          }
+          const restore = { id: saved.id };
+          assert.match((await post(backup, { ...restore, action: 'preview' }, 409)).error, empty ? enrollmentReason : reason);
+          assert.match((await post(backup, { ...restore, action: 'restore' }, 409)).error, empty ? enrollmentReason : reason);
+          assert.equal((await get(backup + '&job=1')).job, null);
+          if (empty) {
+            assert.match((await post('/room-temperature', { cube: first, roomId: 1, target: 22 }, 502)).error, reason);
+          } else {
+            assert.equal((await post(backup, { ...restore, action: 'preview', weeksOnly: true })).preview.names, false);
+          }
+
+          await get('/live-status?start=1');
+          const live = await until(async () => {
+            const { cubes: states } = await get('/live-status');
+            return states[second] && states[first];
+          }, 'Cube-Zustand fehlt');
+          if (empty) {
+            assert.match(live.metadataError, reason);
+            assert.deepEqual(live.topology, []);
+          } else {
+            assert.equal(live.metadataBlocks, 2);
+            assert.equal(live.rooms[0].name, 'Büro');
+            assert.equal(live.topology.length, 4);
+          }
+          const { entries } = await get('/diagnostics');
+          assert.ok(entries.some(entry => entry.cube === first && (empty ? reason : /2 Metadatenblöcke/).test(entry.message)));
+
+          if (process.env.MAX_MANAGER_TEST_BROWSER) {
+            await withChrome(origin + '/', process.env.MAX_MANAGER_TEST_BROWSER, async ({ run, request, posts }) => {
+              const status = "document.querySelector('#live-note')?.textContent";
+              await until(() => run(reason.toString() + '.test(' + status + ')'), 'Sperrhinweis fehlt');
+              assert.equal(await run("document.querySelector('#create-room').disabled"), true);
+              assert.equal(await run("document.querySelectorAll('.room-card').length"), empty ? 0 : 2);
+              assert.equal(await run("document.querySelectorAll('.room-manage').length"), 0);
+              if (!empty) assert.ok(await run("document.querySelector('button.metric-soll') !== null"));
+              await run(`(() => {
+                const cube = document.querySelector('#cube');
+                cube.value = ${JSON.stringify(second)};
+                cube.dispatchEvent(new Event('change'));
+              })()`);
+              await until(() => run("document.querySelector('.room-manage') !== null"), 'Normaler Cube bleibt gesperrt');
+              assert.equal(await run("document.querySelector('#create-room').disabled"), false);
+              assert.deepEqual(posts, []);
+              await request('Page.navigate', { url: origin + '/?tab=setup' });
+              const buttons = "Array.from(document.querySelectorAll('#cube-setup button'))";
+              const start = buttons + ".find(button => button.textContent === 'Anlernen starten')";
+              await until(() => run('Boolean(' + start + ')'), 'Anlernansicht fehlt');
+              await run(start + '.click()');
+              await until(() => run(enrollmentReason.toString() + ".test(document.querySelector('#cube-setup').textContent)"),
+                'Sperrhinweis beim Anlernen fehlt');
+              assert.deepEqual(posts, [origin + '/device-enrollment']);
+            });
+          }
+          assert.deepEqual(c.log.slice(before).filter(command => !['q:', 'l:'].includes(command)), []);
+        });
+      } finally {
+        c.metadata = originalMetadata;
+        delete c.splitMetadata;
+      }
+    });
+  }
   await test('Anlernen überträgt vollständige Räume in Abschlussreihenfolge', async () => {
     const original = fixture.get(first);
     const simulationBefore = {...original};
@@ -353,10 +447,6 @@ try {
       await freshStart([first], 'enrollment-restore', async data => {
         const {backup: saved}=await post(backup,{action:'capture'},201);
         original.metadata=Buffer.alloc(0);
-        const empty=await post(backup,{action:'preview',id:saved.id,weeksOnly:true});
-        assert.equal(empty.preview.needsEnrollment,true);
-        assert.equal(empty.preview.mappings.length,0);
-        assert.equal((await get(backup+'&job=1')).job,null);
         original.duty=100;
         original.weekTargets=[];
         for (const device of members) {
@@ -365,6 +455,10 @@ try {
           config[5]=0;
           if (device.typeId!==4) config.writeUInt16BE((40<<9)|288,device.typeId===3?22:29);
         }
+        const empty=await post(backup,{action:'preview',id:saved.id,weeksOnly:true});
+        assert.equal(empty.preview.needsEnrollment,true);
+        assert.equal(empty.preview.mappings.length,0);
+        assert.equal((await get(backup+'&job=1')).job,null);
         async function releaseRadio() {
           assert.deepEqual(original.weekTargets,[]);
           await until(async()=>(await get(backup+'&job=1')).job?.state==='waiting','Restore wartet nicht auf Funkbudget');
@@ -610,7 +704,32 @@ try {
       assert.equal((await checkNow()).state,'done');
     } finally { delete c.heldWeekWrites; }
   });
-  await test('Restore pausiert zwischen Wochentagen an der Funkreserve',async()=>{
+  async function waitForRestore(check, message, timeout) {
+    let latest;
+    try {
+      return await until(async () => {
+        latest = (await get(backup + '&job=1')).job;
+        return latest && check(latest) ? latest : null;
+      }, message, timeout);
+    } catch (error) {
+      throw new Error(message + ' · Letzter Auftragsstand: ' + JSON.stringify(latest), { cause: error });
+    }
+  }
+  async function cancelRestore() {
+    const result = await until(async () => {
+      const response = await fetch(origin + backup, {
+        method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'cancel-restore' }),
+      });
+      const data = await response.json();
+      if (response.status === 409 && data.error === 'Ein Cube wird gerade verarbeitet.') return null;
+      assert.equal(response.status, 200, JSON.stringify(data));
+      return data;
+    }, 'Wiederherstellung konnte nicht abgebrochen werden');
+    return result.job;
+  }
+  const restoreCommandCount = () => c.log.filter(line => line === 's:').length;
+  await test('Restore bestätigt den ersten Tag, pausiert an der Funkreserve und setzt den Auftrag fort',async()=>{
     const route='/week-program';
     const days=Object.fromEntries(['Montag','Dienstag'].map(day=>[day,[{until:'24:00',temperatureC:26}]]));
     const input={cube:first,rooms:[{cube:first,roomId:1}],days};
@@ -618,22 +737,34 @@ try {
     await post(route,{...input,token:edit.token});
     const request={id:originalBackup.id,weeksOnly:true,roomId:1};
     const preview=await post(backup,{...request,action:'preview'});
-    const commands=()=>c.log.filter(line=>line==='s:').length;
-    const before=commands();
+    assert.deepEqual(preview.preview.weeks.map(week => week.days), [['Montag', 'Dienstag']]);
+    const before = restoreCommandCount();
     c.weekReplyDuty=75;
     try {
       await post(backup,{...request,action:'restore',token:preview.token},202);
-      await until(async()=>{const {job}=await get(backup+'&job=1');return job?.state==='verifying';},'Restore hat das erste Paket nicht verarbeitet');
-      assert.equal(commands(),before+1);
-      const file=join(settings,'cube-restore-job-'+first+'.json');
-      const current=JSON.parse(await readFile(file,'utf8'));
-      assert.equal(Object.keys(current.sendHistory).length,1);
-      await post(backup,{action:'cancel-restore'});
-    } finally {delete c.weekReplyDuty;c.duty=2;}
-    const second=await post(backup,{...request,action:'preview'});
-    await post(backup,{...request,action:'restore',token:second.token},202);
-    await until(async()=>{const {job}=await get(backup+'&job=1');return job?.state==='done';},'Restore hat den offenen Tag nicht übernommen');
-    assert.equal(commands(),before+2);
+      const paused = await waitForRestore(job => job.state === 'waiting' && job.radio?.duty === 75,
+        'Restore pausiert nicht an der Funkreserve', 20_000);
+      assert.equal(paused.active, true);
+      assert.deepEqual(paused.pending, [preview.preview.weeks[0].name + ' · Dienstag']);
+      assert.equal(restoreCommandCount(), before + 1);
+
+      delete c.weekReplyDuty;
+      c.duty = 2;
+      const file = join(settings, 'cube-restore-job-' + first + '.json');
+      const current = JSON.parse(await readFile(file, 'utf8'));
+      // Skip the 60-second pause while letting the worker resume the same job.
+      const temporary = file + '.test';
+      await writeJson(temporary, { ...current, nextAt: 0 });
+      await rename(temporary, file);
+      const completed = await waitForRestore(job => job.state === 'done', 'Restore hat den offenen Tag nicht bestätigt');
+      assert.equal(completed.active, false);
+      assert.deepEqual(completed.pending, []);
+      assert.equal(restoreCommandCount(), before + 2);
+    } finally {
+      delete c.weekReplyDuty;
+      c.duty = 2;
+      await cancelRestore();
+    }
   });
   await test('Restore abbrechen und offene Änderungen erhalten',async()=>{
     const route='/week-program';
@@ -641,16 +772,25 @@ try {
     const plan=await post(route,{...input,preview:true});
     await post(route,{...input,token:plan.token});
     c.duty=100;
+    const before = restoreCommandCount();
     try {
       const request={id:originalBackup.id,weeksOnly:true};
       const preview=await post(backup,{...request,action:'preview'});
       await post(backup,{...request,action:'restore',token:preview.token},202);
-      await until(async()=>{const {job}=await get(backup+'&job=1');return job?.state==='waiting'&&job.radio?.checkedAt;},'Restore wartet nicht');
-      const {job}=await post(backup,{action:'cancel-restore'});
+      const waiting = await waitForRestore(job => job.state === 'waiting' && job.radio?.duty === 100
+        && job.nextCheckAt > job.radio.checkedAt,
+        'Restore wartet nicht auf Funkreserve');
+      const job = await cancelRestore();
       assert.equal(job.state,'cancelled');
       assert.equal(job.active,false);
-      assert.equal(job.pending.length,1);
-    } finally {c.duty=2;}
+      assert.equal(job.nextCheckAt, null);
+      assert.equal(waiting.pending.length, 1);
+      assert.deepEqual(job.pending, waiting.pending);
+      assert.equal(restoreCommandCount(), before);
+    } finally {
+      c.duty=2;
+      await cancelRestore();
+    }
   });
   await test('Raum anlegen und umbenennen, vorhandenes Gerät umbenennen',async()=>{
     assert.equal((await manage('create-room',{name:'Testzimmer'})).confirmed,true);
