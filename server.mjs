@@ -1,6 +1,6 @@
 import { assignDevice, detectDevice, enrollmentOptions, manageDevice, manageRoom, setWallDisplay } from './device-enrollment.mjs';
 import { configureClock, readClock, zoneBytes } from './cube-clock.mjs';
-import { hasRestoreBudget, prepareRestore, restoreRadioLimits, restoreBatch, restoreTasks, validateCubeBackup, validateRoomBackup } from './cube-backup.mjs';
+import { hasRestoreBudget, prepareRestore, restoreRadioLimits, restoreBatch, restorePreviewChanges, restoreTasks, validateCubeBackup, validateRoomBackup } from './cube-backup.mjs';
 import { decodeWeek } from './week-program.mjs';
 import { applyWeekPlan, buildWeekPlan, normalizeScheduleChanges, weekRadioStatus } from './write-week-program.mjs';
 import { decodeConfigurations, thermostatConfiguration } from './decode-configuration.mjs';
@@ -602,7 +602,9 @@ async function cubeBackup(request, response, url) {
       const preview = { names: plan.names, configurations: plan.configurations.length, radio, radioBlocked, radioLimits: restoreRadioLimits,
         skipped: plan.skipped, mappings: plan.mappings, needsEnrollment: plan.needsEnrollment,
         weeks: plan.weekRequests.map(({ room, days }) => ({ name: room.name, days: Object.keys(days) })) };
-      if (input.action === 'preview') return json(response, 200, { token, preview });
+      if (input.action === 'preview') {
+        return json(response, 200, { token, preview: { ...preview, changesByRoom: weeksOnly ? [] : restorePreviewChanges(plan) } });
+      }
       if (input.token !== token) return json(response, 409, { error: 'Die Daten haben sich geändert. Bitte Vorschau erneut laden.' });
       const tasks = restoreTasks(plan);
       if (!tasks.length) throw new Error('Die Sicherung enthält keine ausstehenden Änderungen.');

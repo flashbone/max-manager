@@ -151,6 +151,30 @@ export function restoreTasks(plan) {
   ];
 }
 
+export function restorePreviewChanges(plan) {
+  const savedNames = new Map(readDevices(plan.after).map(device => [device.address, device.name]));
+  const devices = readDevices(plan.before);
+  const configurations = new Map(plan.configurations.map(item => [item.device.address, item]));
+  const nameChanges = (current, saved) => current === saved ? [] : [{ field: 'name', current, saved }];
+
+  return plan.mappings.flatMap(mapping => {
+    const changes = nameChanges(mapping.live, mapping.saved);
+    const affectedDevices = devices.filter(device => device.roomId === mapping.roomId).flatMap(device => {
+      const changes = nameChanges(device.name, savedNames.get(device.address));
+      const configuration = configurations.get(device.address);
+      if (configuration) {
+        const before = thermostatConfiguration(configuration.original, device);
+        for (const field of configuration.fields) {
+          changes.push({ field, current: before[field], saved: configuration.after[field] });
+        }
+      }
+      return changes.length ? [{ name: device.name, typeId: device.typeId, changes }] : [];
+    });
+    return changes.length || affectedDevices.length
+      ? [{ name: mapping.live, changes, devices: affectedDevices }] : [];
+  });
+}
+
 export const restoreRadioLimits = { secondsPerHour: 36, pauseDuty: 75, minSlots: 5 };
 export const hasRestoreBudget = ({ duty, slots }) =>
   duty < restoreRadioLimits.pauseDuty && slots >= restoreRadioLimits.minSlots;

@@ -9,6 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { createDiagnostics } from '../diagnostics.mjs';
+import { withChrome } from './chrome-session.mjs';
 import { checkRestoreEnrollment } from './restore-enrollment-ui.mjs';
 
 const source = resolve(process.argv[2] ?? fileURLToPath(new URL('../', import.meta.url)));
@@ -156,7 +157,7 @@ try {
   await writeFile(join(scratch,'loopback-only.mjs'),`import {createConnection as connect} from 'node:net';
     const ports=${JSON.stringify(ports)};
     export function createConnection({host}){if(!ports[host])throw new Error('Unbekannter Test-Cube');return connect({host:'127.0.0.1',port:ports[host]});}`);
-  const {readRooms,readDevices}=await import(pathToFileURL(join(scratch,'cube-metadata.mjs')).href);
+  const {readRooms,readDevices,patchRoomName,patchDeviceName}=await import(pathToFileURL(join(scratch,'cube-metadata.mjs')).href);
   const rooms=c=>readRooms(c.metadata);
   const top=c=>readDevices(c.metadata);
   const stamp='2026-01-02T03:04:05.000Z';
@@ -455,6 +456,59 @@ try {
     assert.equal((await get(backup+'&id='+temporary.id)).devices,4);
     assert.equal((await post(backup,{action:'delete',id:temporary.id,confirmed:true})).deleted,temporary.id);
     assert.ok(!(await get(backup)).backups.some(item=>item.id===temporary.id));
+  });
+  await test('Wiederherstellungsvorschau zeigt aktuelle und gesicherte Werte pro Raum und Gerät', async () => {
+    const metadata = c.metadata;
+    const config = c.configs.get(wall.address);
+    const changed = Buffer.from(config);
+    changed[20] = 45;
+    c.metadata = patchRoomName({ count: 1, data: metadata }, 1, 'Arbeitszimmer', 'Wohnraum');
+    c.metadata = patchDeviceName({ count: 1, data: c.metadata }, wall, 'Wand neu');
+    c.configs.set(wall.address, changed);
+    try {
+      const request = { id: originalBackup.id, action: 'preview' };
+      const previousJob = (await get(backup+'&job=1')).job;
+      const writes = c.log.filter(command => ['m:', 's:', 't:'].includes(command)).length;
+      const { preview } = await post(backup, request);
+      assert.equal(preview.configurations, 1);
+      assert.deepEqual(preview.changesByRoom, [{
+        name: 'Arbeitszimmer',
+        changes: [{ field: 'name', current: 'Arbeitszimmer', saved: 'Wohnraum' }],
+        devices: [{ name: 'Wand neu', typeId: 3, changes: [
+          { field: 'name', current: 'Wand neu', saved: 'Wand' },
+          { field: 'maxSetpointC', current: 22.5, saved: 30.5 },
+        ] }],
+      }]);
+      assert.deepEqual((await post(backup, { ...request, weeksOnly: true })).preview.changesByRoom, []);
+      if (process.env.MAX_MANAGER_TEST_BROWSER) {
+        await withChrome(origin+'/?tab=backup', process.env.MAX_MANAGER_TEST_BROWSER, async ({ run, posts }) => {
+          await until(() => run(`(() => {
+            const picker = document.querySelector('#cube-backups .backup-actions select');
+            const id = ${JSON.stringify(originalBackup.id)};
+            if (!picker || picker.disabled || ![...picker.options].some(option => option.value === id)) return false;
+            picker.value = id;
+            picker.dispatchEvent(new Event('change'));
+            [...picker.parentElement.querySelectorAll('button')]
+              .find(button => button.textContent === 'Wiederherstellung prüfen').click();
+            return true;
+          })()`), 'Sicherung fehlt im Browser');
+          await until(() => run("document.querySelector('.restore-changes tbody')?.rows.length === 3"), 'Vergleichstabelle fehlt');
+          assert.deepEqual(await run(`[...document.querySelectorAll('.restore-changes tr')]
+            .map(row => [...row.cells].map(cell => cell.textContent))`), [
+            ['Eintrag', 'Eigenschaft', 'Aktuell', 'Gesichert'],
+            ['Raumname', 'Name', 'Arbeitszimmer', 'Wohnraum'],
+            ['Wand neu · Wandthermostat', 'Name', 'Wand neu', 'Wand'],
+            ['Wand neu · Wandthermostat', 'Maximale Solltemperatur', '22,5 °C', '30,5 °C'],
+          ]);
+          assert.deepEqual(posts.map(url => new URL(url).pathname), ['/cube-backup']);
+        });
+      }
+      assert.deepEqual((await get(backup+'&job=1')).job, previousJob);
+      assert.equal(c.log.filter(command => ['m:', 's:', 't:'].includes(command)).length, writes);
+    } finally {
+      c.metadata = metadata;
+      c.configs.set(wall.address, config);
+    }
   });
   await test('Cube-Name und Raumreihenfolge speichern',async()=>{
     await post('/cube-names',{cube:first,name:'Test-Cube'});

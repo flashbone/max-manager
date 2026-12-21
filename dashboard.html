@@ -61,6 +61,14 @@
   .backup-action-help { margin-top: .65rem; }
   .backup-action-help dl { grid-template-columns: minmax(0, 1fr); margin: .55rem 0 0; gap: .25rem; }
   .backup-action-help dd + dt { margin-top: .4rem; }
+  .restore-changes { margin: 0 0 .85rem; }
+  .restore-changes table { border-collapse: collapse; width: 100%; }
+  .restore-changes caption { padding: .5rem 0; font-weight: 650; text-align: left; }
+  .restore-changes :is(th, td) {
+    padding: .35rem .45rem; border-bottom: 1px solid var(--line);
+    text-align: left; vertical-align: top; overflow-wrap: anywhere;
+  }
+  .restore-changes thead { background: var(--tint); }
   h3, h4 { margin: 0 0 .3rem; overflow-wrap: anywhere; }
   article p { margin: 0 0 .5rem; color: var(--muted); }
   summary { cursor: pointer; color: var(--accent); font-weight: 650; }
@@ -2163,6 +2171,46 @@
       });
     }
 
+    function restoreChangeTable(room) {
+      const fields = {
+        name: ['Name', ''], comfortC: ['Komforttemperatur', ' °C'], ecoC: ['Eco-Temperatur', ' °C'],
+        minSetpointC: ['Minimale Solltemperatur', ' °C'], maxSetpointC: ['Maximale Solltemperatur', ' °C'],
+        temperatureOffsetC: ['Temperaturkorrektur', ' °C'], windowOpenC: ['Solltemperatur bei offenem Fenster', ' °C'],
+        windowOpenMinutes: ['Fenster-offen-Dauer', ' min'], descalingDay: ['Entkalkungstag', ''],
+        descalingHour: ['Entkalkungszeit', ''], maxValvePercent: ['Maximale Ventilöffnung', ' %'],
+        valveOffsetPercent: ['Ventil-Offset', ' %'],
+      };
+      const types = ['', 'Heizkörperthermostat', 'Heizkörperthermostat Plus', 'Wandthermostat', 'Fensterkontakt', 'Eco-Taster'];
+      const table = element('table', '');
+      const heading = element('tr', '');
+      for (const label of ['Eintrag', 'Eigenschaft', 'Aktuell', 'Gesichert']) {
+        const cell = element('th', label);
+        cell.scope = 'col';
+        heading.append(cell);
+      }
+      const head = element('thead', '');
+      head.append(heading);
+      const body = element('tbody', '');
+
+      function addRows(name, changes) {
+        for (const { field, current, saved } of changes) {
+          const [label, unit] = fields[field] ?? [field, ''];
+          const format = value => value == null ? '–' : field === 'descalingHour'
+            ? String(value).padStart(2, '0') + ':00'
+            : typeof value === 'number' ? temperature.format(value) + unit : String(value);
+          const row = element('tr', '');
+          row.append(element('td', name), element('td', label), element('td', format(current)), element('td', format(saved)));
+          body.append(row);
+        }
+      }
+      addRows('Raumname', room.changes);
+      for (const device of room.devices) {
+        addRows([device.name, types[device.typeId]].filter(Boolean).join(' · '), device.changes);
+      }
+      table.append(element('caption', room.name), head, body);
+      return table;
+    }
+
     function showBackupTab() {
       const panel = document.querySelector('#cube-backups');
       panel.hidden = false;
@@ -2254,6 +2302,8 @@
         const feedback = element('p', '');
         feedback.setAttribute('role', 'status');
         const summary = element('ul', '');
+        const changeDetails = element('div', '');
+        changeDetails.className = 'restore-changes';
         let plan;
         let job;
         let busy = false;
@@ -2311,6 +2361,7 @@
           if (!job?.active) showRadio(null);
           feedback.textContent = '';
           summary.replaceChildren();
+          changeDetails.replaceChildren();
           controls();
         }
         scope.addEventListener('change', resetPreview);
@@ -2318,6 +2369,7 @@
         capture.addEventListener('click', run(async () => {
           plan = undefined;
           summary.replaceChildren();
+          changeDetails.replaceChildren();
           feedback.textContent = 'Cube wird ausgelesen …';
           const { backup } = await request({ action: 'capture' });
           await list(backup.id);
@@ -2339,10 +2391,11 @@
         preview.addEventListener('click', run(async () => {
           plan = undefined;
           summary.replaceChildren();
+          changeDetails.replaceChildren();
           feedback.textContent = 'Sicherung wird mit dem Cube verglichen …';
           const roomId = scope.value ? Number(scope.value) : null;
           const data = await request({ action: 'preview', id: picker.value, roomId, weeksOnly: weeksOnly.checked });
-          const { names, configurations, weeks, radio, radioBlocked, radioLimits, skipped, mappings, needsEnrollment } = data.preview;
+          const { names, configurations, weeks, radio, radioBlocked, radioLimits, skipped, mappings, needsEnrollment, changesByRoom } = data.preview;
           if (needsEnrollment && !job?.active && (roomId === null || roomId === backupsById.get(picker.value)?.roomId)) {
             openEnrollment(picker.value);
             return;
@@ -2352,8 +2405,7 @@
             summary.append(element('li', mapping.saved + ' → ' + mapping.live + ' (Raum-ID ' + mapping.roomId + ')'));
           }
           for (const item of skipped) summary.append(element('li', item.name + ' · ' + item.message));
-          if (names) summary.append(element('li', 'Raum- und Gerätenamen'));
-          if (configurations) summary.append(element('li', configurations + ' Thermostat-Konfiguration(en)'));
+          changeDetails.replaceChildren(...changesByRoom.map(restoreChangeTable));
           for (const week of weeks) summary.append(element('li', week.name + ' · ' + week.days.join(', ')));
           if (names || configurations || weeks.length) plan = { id: picker.value, roomId, weeksOnly: weeksOnly.checked, token: data.token };
           feedback.textContent = plan ? radioBlocked
@@ -2406,6 +2458,7 @@
           const input = plan;
           plan = undefined;
           summary.replaceChildren();
+          changeDetails.replaceChildren();
           feedback.textContent = 'Aktueller Stand wird gesichert …';
           const { job: current } = await request({ ...input, action: 'restore' });
           feedback.textContent = '';
@@ -2424,7 +2477,7 @@
           if (picker.value) openEnrollment(picker.value);
         });
         actions.append(capture, picker, scope, weeksOnlyLabel, preview, restore, cancel, download, archive, enrollment, remove);
-        card.append(title, actions, actionHelp, feedback, summary, progress, radioStatus, radioInfo, jobDetails);
+        card.append(title, actions, actionHelp, feedback, summary, changeDetails, progress, radioStatus, radioInfo, jobDetails);
         panel.append(card);
         void run(() => list())().then(refreshJob);
         setInterval(refreshJob, 5000);

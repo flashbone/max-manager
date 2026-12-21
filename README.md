@@ -28,7 +28,7 @@ MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. D
 ### Sicherungen, Wiederherstellung und Diagnose
 
 - **Sicherungen pro Cube verwalten.** Erstelle Sicherungen, lade sie als JSON herunter und lösche manuelle Sicherungen. Gesicherte Archivstände kannst du ansehen und miteinander vergleichen.
-- **Gezielt zurückspielen.** Prüfe zuerst die Vorschau. Die Wiederherstellung kann den ganzen Cube oder einen Raum umfassen und auf Wochenpläne beschränkt werden. Beim [Anlernen aus einer Sicherung](#sicherung-wiederherstellen-und-geräte-anlernen) werden die ausstehenden Wochenplantage vollständig angelernter Räume automatisch eingereiht. Die Oberfläche zeigt den Fortschritt pro Raum, das Funkbudget und den Zeitpunkt der nächsten Prüfung. Laufende Aufträge lassen sich abbrechen.
+- **Gezielt zurückspielen.** Die Vorschau zeigt geänderte Namen und Thermostateinstellungen pro Raum und Gerät mit aktuellem und gesichertem Wert. Die Wiederherstellung kann den ganzen Cube oder einen Raum umfassen und auf Wochenpläne beschränkt werden. Beim [Anlernen aus einer Sicherung](#sicherung-wiederherstellen-und-geräte-anlernen) werden die ausstehenden Wochenplantage vollständig angelernter Räume automatisch eingereiht. Die Oberfläche zeigt den Fortschritt pro Raum, das Funkbudget und den Zeitpunkt der nächsten Prüfung. Laufende Aufträge lassen sich abbrechen.
 - **Diagnoseprotokoll ansehen.** Der Reiter **Protokoll** zeigt Zustandswechsel, Verbindungsfehler, Befehle und Cube-Rückmeldungen. Die Aufbewahrung ist auf den aktuellen und den vorherigen Kalendertag begrenzt.
 
 ### Kompatibilität und Betrieb
