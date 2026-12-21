@@ -14,11 +14,39 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { resolve, sep } from 'node:path';
 import { readCubeHosts } from './cube-hosts.mjs';
 import { createServer } from 'node:http';
+import { isIPv4 } from 'node:net';
 import { createDiagnostics } from './diagnostics.mjs';
 import { mkdir, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 
 const cubeHosts = readCubeHosts();
 const validHost = host => cubeHosts.includes(host);
+const host = process.env.HOST ?? '127.0.0.1';
+const port = Number(process.env.PORT ?? 8080);
+const lanHost = process.env.DASHBOARD_LAN_HOST;
+const lanPrefix = process.env.DASHBOARD_LAN_PREFIX;
+const publishedIp = process.env.MAX_MANAGER_LAN_IP;
+const accessIp = publishedIp ?? host;
+const loopback = accessIp === 'localhost' || accessIp === '::1'
+  || (isIPv4(accessIp) && accessIp.startsWith('127.'));
+
+if (publishedIp !== undefined && !isIPv4(publishedIp)) {
+  throw new Error('MAX_MANAGER_LAN_IP muss eine konkrete IPv4-Adresse sein, z. B. 127.0.0.1.');
+}
+if (loopback) {
+  if (lanHost || lanPrefix) {
+    throw new Error('Für lokalen Zugriff DASHBOARD_LAN_HOST und DASHBOARD_LAN_PREFIX leer lassen.');
+  }
+} else {
+  const firstOctet = Number(accessIp.split('.')[0]);
+  if (!isIPv4(accessIp) || firstOctet === 0 || firstOctet >= 224) {
+    throw new Error('Für Heimnetzzugriff in MAX_MANAGER_LAN_IP eine konkrete IPv4-Adresse des Docker-Hosts setzen. Eine Bindung an alle Adressen ist hier unzulässig.');
+  }
+  const expectedPrefix = accessIp.slice(0, accessIp.lastIndexOf('.') + 1);
+  if (lanHost !== accessIp + ':' + port || lanPrefix !== expectedPrefix) {
+    throw new Error('Für Heimnetzzugriff DASHBOARD_LAN_HOST auf die Bindungsadresse mit Port und DASHBOARD_LAN_PREFIX auf deren erste drei IPv4-Abschnitte mit abschließendem Punkt setzen.');
+  }
+}
+
 const dataRoot = process.env.MAX_MANAGER_DATA_DIR
   ? pathToFileURL(resolve(process.env.MAX_MANAGER_DATA_DIR) + sep)
   : new URL('./', import.meta.url);
@@ -26,8 +54,6 @@ const settingsRoot = new URL('settings/', dataRoot);
 const snapshotRoot = new URL('snapshots/', dataRoot);
 await Promise.all([mkdir(settingsRoot, { recursive: true }), mkdir(snapshotRoot, { recursive: true })]);
 
-const lanHost = process.env.DASHBOARD_LAN_HOST;
-const lanPrefix = process.env.DASHBOARD_LAN_PREFIX;
 function isLanClient(address) {
   const ipv4 = address?.replace(/^::ffff:/, '') ?? '';
   return Boolean(lanPrefix && ipv4.startsWith(lanPrefix) && /^\d{1,3}$/.test(ipv4.slice(lanPrefix.length)));
@@ -1107,8 +1133,6 @@ async function roomTemperature(request, response) {
   }
 }
 
-const host = process.env.HOST ?? '127.0.0.1';
-const port = Number(process.env.PORT ?? 8080);
 const diagnostics = createDiagnostics(settingsRoot);
 setCubeDiagnostics(diagnostics);
 diagnostics.record(null, 'Dienst', 'MAX! Manager gestartet.');

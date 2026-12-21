@@ -40,6 +40,8 @@ MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. D
 
 ## Docker-Installation
 
+MAX! Manager hat keine Benutzeranmeldung. Die mitgelieferte Compose-Datei bindet den Port standardmäßig an `127.0.0.1`. Nutze die LAN-Freigabe nur in einem vertrauenswürdigen Heimnetz und lasse den Port am Internet-Router geschlossen. [Docker-Hinweise zur Portfreigabe](https://docs.docker.com/engine/network/port-publishing/)
+
 ### Voraussetzungen
 
 - Docker mit dem Compose-Plugin (`docker compose version`).
@@ -90,7 +92,9 @@ MAX! Manager verwaltet einen oder mehrere eQ-3 MAX! Cubes im lokalen Netzwerk. D
 
 ### Zugriff von anderen Geräten im Heimnetz
 
-Für den Zugriff vom Handy oder einem anderen Rechner trägst du zusätzlich die IPv4-Adresse des **Docker-Hosts**, den zugehörigen HTTP-Host und den Client-Präfix in `.env` ein. Beispiel für einen Docker-Host mit der Adresse `192.0.2.10` und Clients im selben `/24`-Netz.
+Für den Zugriff vom Handy oder einem anderen Rechner setzt du in `.env` alle drei Werte. `MAX_MANAGER_LAN_IP` ist die konkrete IPv4-Adresse des **Docker-Hosts**. `DASHBOARD_LAN_HOST` enthält dieselbe Adresse mit Port `8080`. `DASHBOARD_LAN_PREFIX` besteht aus den ersten drei Abschnitten der IPv4-Adresse mit abschließendem Punkt. Damit ist der Zugriff auf Clients im selben `/24`-Netz ausgelegt.
+
+Für einen Docker-Host mit der Adresse `192.0.2.10` sieht das so aus.
 
 ```dotenv
 MAX_MANAGER_LAN_IP=192.0.2.10
@@ -98,7 +102,9 @@ DASHBOARD_LAN_HOST=192.0.2.10:8080
 DASHBOARD_LAN_PREFIX=192.0.2.
 ```
 
-Führe danach `docker compose up -d` erneut aus. Rufe das Dashboard im Heimnetz über die eingetragene Host-Adresse mit Port `8080` auf. MAX! Manager hat keine Benutzeranmeldung. Betreibe den Dienst in einem vertrauenswürdigen lokalen Netzwerk und verzichte auf eine Portfreigabe ins Internet.
+MAX! Manager prüft die Werte beim Start. Bei fehlenden oder widersprüchlichen Angaben und bei einer Bindung an `0.0.0.0` startet der Dienst nicht. Die Fehlermeldung findest du mit `docker compose logs --tail 60 max-manager`. Für lokalen Zugriff oder einen SSH-Tunnel lass die drei Variablen leer.
+
+Führe nach einer Änderung `docker compose up -d` erneut aus. Rufe das Dashboard im Heimnetz über die eingetragene IPv4-Adresse mit Port `8080` auf.
 
 ### Datenverzeichnis und Übernahme einer bestehenden Installation
 

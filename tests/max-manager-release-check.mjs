@@ -170,6 +170,7 @@ try {
   const origin='http://127.0.0.1:'+port;
   const env={...process.env, HOST:'127.0.0.1',PORT:String(port),MAX_MANAGER_CUBES:[first,second].join(',')};
   delete env.DASHBOARD_LAN_HOST;delete env.DASHBOARD_LAN_PREFIX;delete env.MAX_MANAGER_DATA_DIR;
+  delete env.MAX_MANAGER_LAN_IP;
   async function start(overrides={}){
     application=spawn(process.execPath,['server.mjs'],{cwd:scratch,env:{...env,...overrides},windowsHide:true});
     application.stderr.on('data',chunk=>{log+=chunk;});
@@ -206,12 +207,34 @@ try {
   }
   await test('HTTP-Healthcheck funktioniert mit aktivierter LAN-Zugriffsbeschränkung ohne Cube-Zugriff',async()=>{
     const data=join(scratch,'fresh-health');
-    await start({MAX_MANAGER_DATA_DIR:data,DASHBOARD_LAN_HOST:'192.0.2.10:8080',DASHBOARD_LAN_PREFIX:'192.0.2.'});
+    await start({MAX_MANAGER_DATA_DIR:data,MAX_MANAGER_LAN_IP:'192.0.2.10',
+      DASHBOARD_LAN_HOST:'192.0.2.10:'+port,DASHBOARD_LAN_PREFIX:'192.0.2.'});
     try {
       assert.equal((await fetch(origin+'/healthz')).status,204);
       assert.equal((await fetch(origin+'/')).status,403);
       assert.ok((await readdir(join(data,'settings'))).every(name=>/^diagnostics-.*[.]jsonl$/.test(name)));
     } finally { await stop(); }
+  });
+  await test('Unvollständige oder widersprüchliche Heimnetz-Konfiguration verhindert den Serverstart', async () => {
+    const data = join(scratch, 'invalid-lan');
+    const address = '192.0.2.10';
+    const correct = { MAX_MANAGER_LAN_IP: address, DASHBOARD_LAN_HOST: address + ':' + port, DASHBOARD_LAN_PREFIX: '192.0.2.' };
+    const invalid = [
+      [{ MAX_MANAGER_LAN_IP: '192.0.2.999' }, /MAX_MANAGER_LAN_IP muss eine konkrete IPv4-Adresse sein/],
+      [{ ...correct, MAX_MANAGER_LAN_IP: '0.0.0.0' }, /Bindung an alle Adressen/],
+      [{ HOST: '0.0.0.0' }, /Bindung an alle Adressen/],
+      [{ ...correct, MAX_MANAGER_LAN_IP: '127.0.0.1' }, /Für lokalen Zugriff/],
+      [{ ...correct, DASHBOARD_LAN_HOST: '' }, /DASHBOARD_LAN_HOST auf die Bindungsadresse/],
+      [{ ...correct, DASHBOARD_LAN_HOST: address + ':' + (port === 8080 ? 8081 : 8080) }, /DASHBOARD_LAN_HOST auf die Bindungsadresse/],
+      [{ ...correct, DASHBOARD_LAN_PREFIX: '' }, /DASHBOARD_LAN_PREFIX auf deren erste drei/],
+      [{ ...correct, DASHBOARD_LAN_PREFIX: '198.51.100.' }, /DASHBOARD_LAN_PREFIX auf deren erste drei/],
+    ];
+    for (const [overrides, message] of invalid) {
+      await assert.rejects(execute(process.execPath, ['server.mjs'], {
+        cwd: scratch, env: { ...env, MAX_MANAGER_DATA_DIR: data, ...overrides }, timeout: 5000,
+      }), error => error.code === 1 && message.test(error.stderr));
+    }
+    await assert.rejects(readdir(data), { code: 'ENOENT' });
   });
   await test('Diagnoseprotokoll erkennt Zustandswechsel und begrenzt die Datei und Aufbewahrung', async () => {
     const directory = join(scratch, 'diagnostics');
